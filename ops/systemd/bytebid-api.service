@@ -1,0 +1,18 @@
+[Unit]
+Description=ByteBid Go Hertz Auction API & Worker Service
+After=network-online.target mysql.service redis-server.service
+Wants=mysql.service redis-server.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/bytebid/backend
+EnvironmentFile=/home/ubuntu/.auction-infra.env
+ExecStart=/home/ubuntu/bytebid/backend/bin/bytebid-api -config /home/ubuntu/bytebid/backend/configs/config.yaml
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
