@@ -260,20 +260,20 @@ func calcStepIncrement(currentPrice int64, mode string, fixed int64) int64 {
 	}
 	switch {
 	case currentPrice < 50:
-		return 2
-	case currentPrice < 100:
 		return 5
-	case currentPrice < 300:
+	case currentPrice < 150:
 		return 10
-	case currentPrice < 500:
+	case currentPrice < 350:
 		return 20
 	case currentPrice < 1000:
 		return 50
-	case currentPrice < 3000:
+	case currentPrice < 2000:
 		return 100
-	case currentPrice < 5000:
+	case currentPrice < 4000:
 		return 200
-	default:
+	case currentPrice < 10000:
 		return 500
+	default:
+		return 1000
 	}
 }
