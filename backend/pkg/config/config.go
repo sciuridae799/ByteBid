@@ -1,0 +1,95 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Config struct {
+	Server struct {
+		Host        string `yaml:"host"`
+		Port        int    `yaml:"port"`
+		ExitWaitSec int    `yaml:"exit_wait_sec"`
+	} `yaml:"server"`
+
+	Log struct {
+		File  string `yaml:"file"`
+		Level string `yaml:"level"`
+	} `yaml:"log"`
+
+	MySQL struct {
+		Host               string `yaml:"host"`
+		Port               int    `yaml:"port"`
+		Database           string `yaml:"database"`
+		User               string `yaml:"user"`
+		Password           string `yaml:"password"`
+		MaxOpenConns       int    `yaml:"max_open_conns"`
+		MaxIdleConns       int    `yaml:"max_idle_conns"`
+		ConnMaxLifetimeMin int    `yaml:"conn_max_lifetime_min"`
+	} `yaml:"mysql"`
+
+	Redis struct {
+		Host     string `yaml:"host"`
+		Port     int    `yaml:"port"`
+		Password string `yaml:"password"`
+		DB       int    `yaml:"db"`
+		PoolSize int    `yaml:"pool_size"`
+	} `yaml:"redis"`
+}
+
+func Load(path string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config %s: %w", path, err)
+	}
+	var cfg Config
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return nil, fmt.Errorf("parse config yaml: %w", err)
+	}
+
+	// Environment variable overrides (sourced from /home/ubuntu/.auction-infra.env)
+	overrideStr(&cfg.MySQL.Host, "MYSQL_HOST")
+	overrideInt(&cfg.MySQL.Port, "MYSQL_PORT")
+	overrideStr(&cfg.MySQL.Database, "MYSQL_DATABASE")
+	overrideStr(&cfg.MySQL.User, "MYSQL_USER")
+	overrideStr(&cfg.MySQL.Password, "MYSQL_PASSWORD")
+
+	overrideStr(&cfg.Redis.Host, "REDIS_HOST")
+	overrideInt(&cfg.Redis.Port, "REDIS_PORT")
+	overrideStr(&cfg.Redis.Password, "REDIS_PASSWORD")
+
+	overrideStr(&cfg.Log.File, "BYTEBID_LOG_FILE")
+	return &cfg, nil
+}
+
+func (c *Config) ListenAddr() string {
+	return fmt.Sprintf("%s:%d", c.Server.Host, c.Server.Port)
+}
+
+func (c *Config) MySQLDSN() string {
+	return fmt.Sprintf(
+		"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=True&loc=Local&timeout=5s",
+		c.MySQL.User, c.MySQL.Password, c.MySQL.Host, c.MySQL.Port, c.MySQL.Database,
+	)
+}
+
+func (c *Config) RedisAddr() string {
+	return fmt.Sprintf("%s:%d", c.Redis.Host, c.Redis.Port)
+}
+
+func overrideStr(dst *string, key string) {
+	if v := os.Getenv(key); v != "" {
+		*dst = v
+	}
+}
+
+func overrideInt(dst *int, key string) {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			*dst = n
+		}
+	}
+}
