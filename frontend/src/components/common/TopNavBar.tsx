@@ -8,46 +8,35 @@ import {
   WifiOff,
   ExternalLink,
   ChevronDown,
-  UserPlus,
   RotateCcw,
+  LogIn,
+  LogOut,
   Users,
+  ShieldCheck,
 } from 'lucide-react'
 import { useSessionStore } from '@/stores/useSessionStore'
 import { useAuctionStore } from '@/stores/useAuctionStore'
-import { getNextMinBid } from '@/utils/pricing'
 
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
-  const { users, currentUserId, switchUser, addDemoUser } = useSessionStore()
+  const { currentUser, demoAccounts, openAuthModal, quickLogin, logout } = useSessionStore()
   const wsState = useAuctionStore((s) => s.wsState)
-  const auctions = useAuctionStore((s) => s.auctions)
   const simulateReconnect = useAuctionStore((s) => s.simulateReconnect)
-  const simulateOtherBid = useAuctionStore((s) => s.simulateOtherBid)
   const resetDemo = useAuctionStore((s) => s.resetDemo)
+  const showToast = useAuctionStore((s) => s.showToast)
 
   const [menuOpen, setMenuOpen] = useState(false)
-  const [newName, setNewName] = useState('')
 
-  const currentUser = users.find((u) => u.id === currentUserId) ?? users[0]
-  const liveAuction = auctions.find((a) => a.status === 'LIVE') ?? null
-
-  const handleAddUser = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newName.trim()) return
-    addDemoUser(newName.trim())
-    setNewName('')
-    setMenuOpen(false)
-  }
-
-  const handleSimulateRival = async () => {
-    if (!liveAuction) return
-    const rival =
-      users.find((u) => u.id !== currentUserId && u.id !== liveAuction.leaderUserId) ??
-      users.find((u) => u.id !== liveAuction.leaderUserId)
-    if (!rival) return
-    await simulateOtherBid(liveAuction.id, rival, getNextMinBid(liveAuction))
-    setMenuOpen(false)
+  const handleQuickSwitch = async (userId: string) => {
+    try {
+      const u = await quickLogin(userId)
+      showToast('success', `已切换账号：${u.name}（${u.role === 'MERCHANT' ? '商家中控' : '买家'}）`)
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : '切换失败')
+    } finally {
+      setMenuOpen(false)
+    }
   }
 
   return (
@@ -113,7 +102,7 @@ export function TopNavBar() {
           </nav>
         </div>
 
-        {/* Right: Connection Status, Dual-Window Sync Shortcut, User Switcher */}
+        {/* Right: Multi-tab Shortcut, WS Status, Auth User Menu */}
         <div className="flex shrink-0 items-center gap-2">
           <Link
             to={isLive ? '/console' : '/live'}
@@ -125,18 +114,18 @@ export function TopNavBar() {
           </Link>
 
           <a
-            href={isLive ? '/console' : '/live'}
+            href={isLive ? '/live' : '/live'}
             target="_blank"
             rel="noreferrer"
-            title="新开标签页体验双端实时联动"
+            title="新开独立标签页登录另一买家账号，体验多人同时竞拍"
             className={`hidden lg:inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
               isLive
                 ? 'border border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            新窗口开{isLive ? '中控台' : '直播间'}
+            <Users className="h-3.5 w-3.5 shrink-0" />
+            新开标签页互抢
           </a>
 
           <button
@@ -161,94 +150,7 @@ export function TopNavBar() {
             </span>
           </button>
 
-          {isLive ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setMenuOpen((o) => !o)}
-                className="flex items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/5 py-1 pl-1.5 pr-2.5 text-xs font-medium text-white hover:bg-white/10 transition-colors"
-              >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${currentUser.avatarBg} text-[11px] font-bold text-white`}
-                >
-                  {currentUser.avatarText}
-                </span>
-                <span className="max-w-[72px] truncate">{currentUser.name}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-white/60" />
-              </button>
-
-              {menuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-64 z-50 rounded-xl border border-white/10 bg-[#181b24] p-2 shadow-2xl">
-                    <div className="px-2 py-1.5 text-[11px] font-medium text-white/50">
-                      切换演示买家（支持多窗口互抢）
-                    </div>
-                    <div className="space-y-1">
-                      {users.map((u) => (
-                        <button
-                          key={u.id}
-                          type="button"
-                          onClick={() => {
-                            switchUser(u.id)
-                            setMenuOpen(false)
-                          }}
-                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                            u.id === currentUserId
-                              ? 'bg-[#FE2C55]/20 text-white'
-                              : 'text-white/80 hover:bg-white/5'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <span
-                              className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br ${u.avatarBg} text-[11px] font-bold text-white`}
-                            >
-                              {u.avatarText}
-                            </span>
-                            {u.name}
-                          </span>
-                          {u.id === currentUserId && (
-                            <span className="text-[10px] font-semibold text-[#FE2C55]">当前</span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-
-                    {liveAuction && (
-                      <div className="mt-2 border-t border-white/10 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleSimulateRival()}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2 text-xs font-medium text-white/90 hover:bg-white/15"
-                        >
-                          <Users className="h-3.5 w-3.5 text-amber-400" />
-                          模拟其他买家抢一手
-                        </button>
-                      </div>
-                    )}
-
-                    <form onSubmit={handleAddUser} className="mt-2 border-t border-white/10 pt-2">
-                      <div className="flex gap-1.5">
-                        <input
-                          value={newName}
-                          onChange={(e) => setNewName(e.target.value)}
-                          placeholder="新建演示买家昵称"
-                          maxLength={10}
-                          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#FE2C55] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#FE2C55] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#e8244b]"
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                </>
-              )}
-            </div>
-          ) : (
+          {!isLive && currentUser?.role === 'MERCHANT' && (
             <button
               type="button"
               onClick={() => void resetDemo()}
@@ -257,6 +159,129 @@ export function TopNavBar() {
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">重置演示</span>
+            </button>
+          )}
+
+          {/* Auth User Pill or Login Button */}
+          {currentUser ? (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1.5 pr-2.5 text-xs font-medium transition-colors ${
+                  isLive
+                    ? 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${currentUser.avatarBg} text-[11px] font-bold text-white`}
+                >
+                  {currentUser.avatarText}
+                </span>
+                <span className="max-w-[84px] truncate">{currentUser.name}</span>
+                <span
+                  className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                    currentUser.role === 'MERCHANT'
+                      ? 'bg-blue-500/20 text-blue-400'
+                      : isLive
+                        ? 'bg-[#FE2C55]/25 text-rose-300'
+                        : 'bg-rose-50 text-rose-600'
+                  }`}
+                >
+                  {currentUser.role === 'MERCHANT' ? '商家' : '买家'}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+              </button>
+
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-72 z-50 rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-2xl">
+                    <div className="rounded-lg bg-slate-50 px-3 py-2 mb-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">{currentUser.name}</span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          <ShieldCheck className="h-3 w-3" />
+                          JWT 已认证
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        @{currentUser.username} · 角色：{currentUser.role}
+                      </div>
+                    </div>
+
+                    <div className="px-2 py-1 text-[11px] font-semibold text-slate-400">
+                      一键切换体验账号（独立标签登录态）
+                    </div>
+                    <div className="max-h-52 overflow-y-auto space-y-1">
+                      {demoAccounts.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => void handleQuickSwitch(u.id)}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                            u.id === currentUser.id
+                              ? 'bg-blue-50 text-[#1664FF] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${u.avatarBg} text-[10px] font-bold text-white`}
+                            >
+                              {u.avatarText}
+                            </span>
+                            <span className="truncate">{u.name}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {u.role === 'MERCHANT' ? '商家' : '买家'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="mt-2 border-t border-slate-100 pt-2 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          openAuthModal()
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                        账密登录 / 注册新账号
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          logout()
+                          setMenuOpen(false)
+                          showToast('info', '已退出登录')
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        退出当前登录
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAuthModal({ preferRole: isLive ? 'BUYER' : 'MERCHANT' })}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+                isLive
+                  ? 'bg-[#FE2C55] text-white hover:bg-[#e8244b]'
+                  : 'bg-[#1664FF] text-white hover:bg-blue-700'
+              }`}
+            >
+              <LogIn className="h-3.5 w-3.5 shrink-0" />
+              登录 / 注册
             </button>
           )}
         </div>

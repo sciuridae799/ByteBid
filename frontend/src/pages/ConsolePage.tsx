@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Radio,
   Package,
@@ -14,9 +14,14 @@ import {
   TrendingUp,
   Clock,
   ExternalLink,
+  Bot,
+  Square,
+  Lock,
+  ShieldAlert,
 } from 'lucide-react'
 import type { AuctionRule, Product } from '@/types/auction'
 import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useSessionStore } from '@/stores/useSessionStore'
 import { useNow } from '@/utils/useNow'
 import { ProductArtwork } from '@/components/common/ProductArtwork'
 import { AuctionStatusBadge } from '@/components/common/StatusBadge'
@@ -50,7 +55,22 @@ export function ConsolePage() {
     launchAuction,
     forceEndAuction,
     toggleExplain,
+    botStatus,
+    refreshBotStatus,
+    startBot,
+    stopBot,
+    showToast,
   } = useAuctionStore()
+  const { currentUser, openAuthModal, quickLogin } = useSessionStore()
+  const [botIntervalMs, setBotIntervalMs] = useState(1200)
+
+  const isMerchant = currentUser?.role === 'MERCHANT'
+
+  useEffect(() => {
+    if (isMerchant) {
+      void refreshBotStatus()
+    }
+  }, [isMerchant, refreshBotStatus])
 
   const now = useNow(250)
   const [tab, setTab] = useState<ConsoleTab>('live_console')
@@ -90,6 +110,49 @@ export function ConsolePage() {
     const orderWeight = { LIVE: 0, PREVIEW: 1, SOLD: 2, UNSOLD: 3 }
     return [...auctions].sort((a, b) => orderWeight[a.status] - orderWeight[b.status])
   }, [auctions])
+
+  if (!isMerchant) {
+    return (
+      <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1664FF]">
+            {currentUser ? <ShieldAlert className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-slate-900">抖店商家中控台 · 权限校验</h1>
+            <p className="text-xs leading-relaxed text-slate-500">
+              {currentUser
+                ? `当前登录账号「${currentUser.name}」为买家角色（BUYER），无权访问中控台或调用开拍/强拍接口（后端同步拦截 403）。`
+                : '中控台涉及商品发布、开拍、强拍与 Bot 压测控制，需使用商家账号（MERCHANT）登录后进入。'}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const u = await quickLogin('u_merchant')
+                  showToast('success', `已切换为商家账号：${u.name}`)
+                } catch (err) {
+                  showToast('error', err instanceof Error ? err.message : '登录失败')
+                }
+              }}
+              className="w-full rounded-xl bg-[#1664FF] py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors"
+            >
+              一键以「ByteBid 主播中控」身份登录
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuthModal({ preferRole: 'MERCHANT', hint: '请登录商家中控账号（anchor / 123456）' })}
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              使用其他账号登录 / 注册商家号
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
@@ -267,6 +330,84 @@ export function ConsolePage() {
                       {pendingOrders > 0 ? '等待买家付款' : '暂无待付订单'}
                     </span>
                   </div>
+                </div>
+              </div>
+
+              {/* Multi-Buyer Bot Concurrent Bidding Simulator Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      botStatus.running ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'
+                    }`}
+                  >
+                    <Bot className={`h-5 w-5 ${botStatus.running ? 'animate-bounce' : ''}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <span>多买家模拟抢拍器（Bot 陪拍）</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          botStatus.running
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {botStatus.running
+                          ? `运行中 · 已出价 ${botStatus.placedCount}/${botStatus.maxBids}`
+                          : '未启动'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+                      后端调度 5 个虚拟买家走真实 Redis Lua 原子引擎交替加价，可同步在新窗口打开买家直播间实测互抢与防狙击延时。
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+                    {[
+                      { label: '慢 2.2s', ms: 2200 },
+                      { label: '中 1.2s', ms: 1200 },
+                      { label: '快 0.6s', ms: 600 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.ms}
+                        type="button"
+                        disabled={botStatus.running}
+                        onClick={() => setBotIntervalMs(opt.ms)}
+                        className={`rounded-md px-2 py-1 whitespace-nowrap transition-colors disabled:opacity-50 ${
+                          botIntervalMs === opt.ms
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {botStatus.running ? (
+                    <button
+                      type="button"
+                      onClick={() => void stopBot()}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-rose-500 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-600"
+                    >
+                      <Square className="h-3.5 w-3.5 shrink-0" />
+                      停止模拟
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!liveAuction}
+                      onClick={() => void startBot(botIntervalMs, 25)}
+                      title={liveAuction ? '启动多买家交替加价' : '请先开启一场竞拍'}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Play className="h-3.5 w-3.5 shrink-0" />
+                      启动模拟抢拍
+                    </button>
+                  )}
                 </div>
               </div>
 

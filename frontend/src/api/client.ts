@@ -1,5 +1,8 @@
 import type {
+  AuthUser,
   AuctionRule,
+  BotStatus,
+  UserRole,
   AuctionSession,
   AuctionSnapshot,
   BidRecord,
@@ -256,7 +259,9 @@ class LocalMockAuctionApi implements AuctionApi {
     if (auction.status !== 'LIVE' || (auction.endAt !== null && now >= auction.endAt)) {
       return { accepted: false, reason: '本场竞拍已结束' }
     }
-    if (auction.leaderUserId === input.userId) {
+    const actorId = input.userId ?? 'u_lin'
+    const actorName = input.userName ?? '林晓微'
+    if (auction.leaderUserId === actorId) {
       return { accepted: false, reason: '您当前已是最高领先者，无需连续给自己加价' }
     }
 
@@ -287,15 +292,15 @@ class LocalMockAuctionApi implements AuctionApi {
     auction.currentPrice = input.amount
     auction.bidCount += 1
     auction.viewerCount += 1
-    auction.leaderUserId = input.userId
-    auction.leaderName = input.userName
+    auction.leaderUserId = actorId
+    auction.leaderName = actorName
     auction.version += 1
 
     const bid: BidRecord = {
       id: makeId('bid'),
       auctionId: auction.id,
-      userId: input.userId,
-      userName: input.userName,
+      userId: actorId,
+      userName: actorName,
       amount: input.amount,
       isBuyout,
       triggeredExtend,
@@ -307,7 +312,7 @@ class LocalMockAuctionApi implements AuctionApi {
     this.pushFeed(snapshot, {
       auctionId: auction.id,
       type: 'BID',
-      text: `${maskUserName(input.userName)} 出价`,
+      text: `${maskUserName(actorName)} 出价`,
       highlight: formatYuan(input.amount),
     })
 
@@ -434,14 +439,41 @@ class LocalMockAuctionApi implements AuctionApi {
  * 生产 HTTP API 客户端骨架（后续对接 Go Hertz /api/v1/...）：
  * 保持与 LocalMockAuctionApi 完全一致的接口契约，组件层零修改。
  */
+export const AUTH_STORAGE_KEY = 'bytebid_auth_session_v1'
+
+export function getStoredToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { token?: string }
+    return parsed.token ?? null
+  } catch {
+    return null
+  }
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(init?.headers ? (init.headers as Record<string, string>) : {}),
+  }
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
+    headers,
   })
   if (!res.ok) {
-    const body = await res.text()
-    throw new Error(body || `HTTP ${res.status}`)
+    const body = (await res.text()).trim()
+    throw new ApiError(res.status, body || `HTTP ${res.status}`)
   }
   return (await res.json()) as T
 }
@@ -487,6 +519,39 @@ export function normalizeSnapshot(snap: AuctionSnapshot): AuctionSnapshot {
   }
 }
 
+export const authApi = {
+  listDemoAccounts: async (): Promise<AuthUser[]> => {
+    const res = await requestJson<{ accounts: AuthUser[] }>('/api/v1/auth/demo-accounts')
+    return res.accounts ?? []
+  },
+  login: (username: string, password: string) =>
+    requestJson<{ token: string; user: AuthUser }>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  register: (input: { username: string; password: string; name: string; role?: UserRole }) =>
+    requestJson<{ token: string; user: AuthUser }>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  quickLogin: (userId: string) =>
+    requestJson<{ token: string; user: AuthUser }>('/api/v1/auth/quick-login', {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    }),
+  getMe: () => requestJson<AuthUser>('/api/v1/auth/me'),
+}
+
+export const botApi = {
+  getStatus: () => requestJson<BotStatus>('/api/v1/bot/status'),
+  start: (intervalMs = 1200, maxBids = 25) =>
+    requestJson<BotStatus>('/api/v1/bot/start', {
+      method: 'POST',
+      body: JSON.stringify({ intervalMs, maxBids }),
+    }),
+  stop: () => requestJson<BotStatus>('/api/v1/bot/stop', { method: 'POST' }),
+}
+
 const httpAuctionApi: AuctionApi = {
   getSnapshot: async () => normalizeSnapshot(await requestJson<AuctionSnapshot>('/api/v1/snapshot')),
   createProduct: (input) =>
@@ -502,7 +567,10 @@ const httpAuctionApi: AuctionApi = {
     const res = await requestJson<PlaceBidResult>(`/api/v1/auctions/${input.auctionId}/bids`, {
       method: 'POST',
       headers: { 'Idempotency-Key': input.requestId },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        amount: input.amount,
+        requestId: input.requestId,
+      }),
     })
     return {
       ...res,

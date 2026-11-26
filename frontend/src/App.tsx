@@ -2,16 +2,20 @@ import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { TopNavBar } from '@/components/common/TopNavBar'
 import { ToastBar } from '@/components/common/ToastBar'
+import { AuthModal } from '@/components/common/AuthModal'
 import { WinModal } from '@/components/live/WinModal'
 import { LiveRoomPage } from '@/pages/LiveRoomPage'
 import { ConsolePage } from '@/pages/ConsolePage'
 import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useSessionStore } from '@/stores/useSessionStore'
 
 export default function App() {
   const init = useAuctionStore((s) => s.init)
   const tickSettle = useAuctionStore((s) => s.tickSettle)
+  const initSession = useSessionStore((s) => s.initSession)
 
   useEffect(() => {
+    void initSession()
     let cleanup: (() => void) | undefined
     void init().then((fn) => {
       cleanup = fn
@@ -24,13 +28,14 @@ export default function App() {
       window.clearInterval(timer)
       cleanup?.()
     }
-  }, [init, tickSettle])
+  }, [init, tickSettle, initSession])
 
   return (
     <BrowserRouter>
       <div className="min-h-screen flex flex-col">
         <TopNavBar />
         <ToastBar />
+        <AuthModal />
         <WinModal />
         <div className="flex-1">
           <Routes>

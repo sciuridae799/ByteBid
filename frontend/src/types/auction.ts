@@ -8,6 +8,25 @@ export type ExtendSec = 0 | 10 | 15 | 30
 
 export type EndReason = 'TIMEOUT' | 'BUYOUT' | 'FORCE_END' | null
 
+export type UserRole = 'BUYER' | 'MERCHANT'
+
+export interface AuthUser {
+  id: string
+  username: string
+  name: string
+  role: UserRole
+  avatarBg: string
+  avatarText: string
+}
+
+export interface BotStatus {
+  running: boolean
+  auctionId?: string | null
+  intervalMs: number
+  maxBids: number
+  placedCount: number
+}
+
 export interface ProductVisual {
   gradient: string
   accent: string
@@ -137,8 +156,8 @@ export interface LaunchAuctionInput {
 
 export interface PlaceBidInput {
   auctionId: string
-  userId: string
-  userName: string
+  userId?: string
+  userName?: string
   amount: number
   requestId: string
 }
@@ -164,3 +183,4 @@ export type WsEvent =
   | { type: 'AUCTION_STARTED'; auction: AuctionSession }
   | { type: 'AUCTION_ENDED'; auction: AuctionSession; order?: OrderItem }
   | { type: 'ORDER_PAID'; order: OrderItem }
+  | { type: 'BOT_STATUS'; botStatus: BotStatus }

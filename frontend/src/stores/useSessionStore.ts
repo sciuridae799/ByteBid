@@ -1,47 +1,154 @@
 import { create } from 'zustand'
-import type { DemoUser } from '@/types/auction'
-import { INITIAL_DEMO_USERS } from '@/api/mockSeed'
-import { makeId } from '@/utils/format'
+import type { AuthUser, UserRole } from '@/types/auction'
+import { AUTH_STORAGE_KEY, authApi } from '@/api/client'
 
-const AVATAR_GRADIENTS = [
-  'from-emerald-500 to-teal-500',
-  'from-amber-500 to-orange-500',
-  'from-pink-500 to-rose-500',
-  'from-indigo-500 to-blue-500',
-]
+interface StoredSession {
+  token: string
+  user: AuthUser
+}
+
+function readStoredSession(): StoredSession | null {
+  try {
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as StoredSession
+    if (!parsed?.token || !parsed?.user?.id) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function persistSession(session: StoredSession | null) {
+  try {
+    if (!session) {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY)
+    } else {
+      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const initial = readStoredSession()
 
 interface SessionState {
-  users: DemoUser[]
+  token: string | null
+  currentUser: AuthUser | null
   currentUserId: string
+  demoAccounts: AuthUser[]
+  sessionReady: boolean
+  authModalOpen: boolean
+  authModalHint: string | null
+  authModalPreferRole: UserRole | null
   followedStreamer: boolean
-  getCurrentUser: () => DemoUser
-  switchUser: (userId: string) => void
-  addDemoUser: (name: string) => DemoUser
+
+  initSession: () => Promise<void>
+  openAuthModal: (opts?: { hint?: string; preferRole?: UserRole }) => void
+  closeAuthModal: () => void
+  loginWithPassword: (username: string, password: string) => Promise<AuthUser>
+  registerAccount: (input: {
+    username: string
+    password: string
+    name: string
+    role?: UserRole
+  }) => Promise<AuthUser>
+  quickLogin: (userId: string) => Promise<AuthUser>
+  logout: () => void
   toggleFollow: () => void
 }
 
-export const useSessionStore = create<SessionState>((set, get) => ({
-  users: INITIAL_DEMO_USERS,
-  currentUserId: INITIAL_DEMO_USERS[0].id,
+export const useSessionStore = create<SessionState>((set) => ({
+  token: initial?.token ?? null,
+  currentUser: initial?.user ?? null,
+  currentUserId: initial?.user?.id ?? '',
+  demoAccounts: [],
+  sessionReady: false,
+  authModalOpen: false,
+  authModalHint: null,
+  authModalPreferRole: null,
   followedStreamer: false,
 
-  getCurrentUser: () => {
-    const { users, currentUserId } = get()
-    return users.find((u) => u.id === currentUserId) ?? users[0]
+  initSession: async () => {
+    try {
+      const accounts = await authApi.listDemoAccounts()
+      set({ demoAccounts: accounts })
+    } catch {
+      // keep empty if offline
+    }
+
+    const stored = readStoredSession()
+    if (stored) {
+      try {
+        const me = await authApi.getMe()
+        persistSession({ token: stored.token, user: me })
+        set({ token: stored.token, currentUser: me, currentUserId: me.id, sessionReady: true })
+        return
+      } catch {
+        persistSession(null)
+        set({ token: null, currentUser: null, currentUserId: '', sessionReady: true })
+        return
+      }
+    }
+    set({ sessionReady: true })
   },
 
-  switchUser: (userId) => set({ currentUserId: userId }),
+  openAuthModal: (opts) =>
+    set({
+      authModalOpen: true,
+      authModalHint: opts?.hint ?? null,
+      authModalPreferRole: opts?.preferRole ?? null,
+    }),
 
-  addDemoUser: (name) => {
-    const clean = name.trim() || `买家${get().users.length + 1}`
-    const user: DemoUser = {
-      id: makeId('u'),
-      name: clean,
-      avatarBg: AVATAR_GRADIENTS[get().users.length % AVATAR_GRADIENTS.length],
-      avatarText: clean.slice(0, 1),
-    }
-    set((s) => ({ users: [...s.users, user], currentUserId: user.id }))
-    return user
+  closeAuthModal: () =>
+    set({ authModalOpen: false, authModalHint: null, authModalPreferRole: null }),
+
+  loginWithPassword: async (username, password) => {
+    const res = await authApi.login(username, password)
+    persistSession({ token: res.token, user: res.user })
+    set({
+      token: res.token,
+      currentUser: res.user,
+      currentUserId: res.user.id,
+      authModalOpen: false,
+      authModalHint: null,
+      authModalPreferRole: null,
+    })
+    return res.user
+  },
+
+  registerAccount: async (input) => {
+    const res = await authApi.register(input)
+    persistSession({ token: res.token, user: res.user })
+    set({
+      token: res.token,
+      currentUser: res.user,
+      currentUserId: res.user.id,
+      authModalOpen: false,
+      authModalHint: null,
+      authModalPreferRole: null,
+    })
+    return res.user
+  },
+
+  quickLogin: async (userId) => {
+    const res = await authApi.quickLogin(userId)
+    persistSession({ token: res.token, user: res.user })
+    set({
+      token: res.token,
+      currentUser: res.user,
+      currentUserId: res.user.id,
+      authModalOpen: false,
+      authModalHint: null,
+      authModalPreferRole: null,
+    })
+    return res.user
+  },
+
+  logout: () => {
+    persistSession(null)
+    set({ token: null, currentUser: null, currentUserId: '' })
   },
 
   toggleFollow: () => set((s) => ({ followedStreamer: !s.followedStreamer })),

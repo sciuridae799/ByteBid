@@ -22,7 +22,9 @@ interface BidPanelProps {
 }
 
 export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
-  const currentUserId = useSessionStore((s) => s.currentUserId)
+  const currentUser = useSessionStore((s) => s.currentUser)
+  const openAuthModal = useSessionStore((s) => s.openAuthModal)
+  const currentUserId = currentUser?.id ?? ''
   const placeBid = useAuctionStore((s) => s.placeBid)
   const outbidBanner = useAuctionStore((s) => s.outbidBanner)
   const dismissOutbid = useAuctionStore((s) => s.dismissOutbid)
@@ -49,7 +51,8 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
   }
 
   const isLive = auction.status === 'LIVE'
-  const isLeading = isLive && auction.leaderUserId === currentUserId
+  const isMerchant = currentUser?.role === 'MERCHANT'
+  const isLeading = Boolean(isLive && currentUserId && auction.leaderUserId === currentUserId)
   const remainingMs = auction.endAt ? Math.max(0, auction.endAt - nowMs) : 0
   const isUrgent = isLive && remainingMs > 0 && remainingMs <= 10_000
   const showExtendFlash = extendFlashTs !== null && nowMs - extendFlashTs < 3500
@@ -66,6 +69,14 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
 
   const handleSubmit = async (amount = bidAmount) => {
     if (!isLive || isLeading || submitting) return
+    if (!currentUser) {
+      openAuthModal({ hint: '请先登录买家账号后参与出价', preferRole: 'BUYER' })
+      return
+    }
+    if (isMerchant) {
+      openAuthModal({ hint: '商家主播不能参与自己直播间竞拍，请切换买家账号', preferRole: 'BUYER' })
+      return
+    }
     setSubmitting(true)
     try {
       await placeBid(auction.id, amount)
@@ -246,6 +257,16 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
             <>
               <Zap className="h-4 w-4" />
               封顶直拍立即成交 · {formatYuan(bidAmount)}
+            </>
+          ) : !currentUser ? (
+            <>
+              <Zap className="h-4 w-4" />
+              登录买家账号并出价 · {formatYuan(bidAmount)}
+            </>
+          ) : isMerchant ? (
+            <>
+              <Zap className="h-4 w-4" />
+              切换买家账号参与竞拍
             </>
           ) : (
             <>

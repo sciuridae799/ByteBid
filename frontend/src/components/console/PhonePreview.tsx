@@ -3,8 +3,6 @@ import type { AuctionSession, LiveFeedEvent, Product } from '@/types/auction'
 import { ProductArtwork } from '@/components/common/ProductArtwork'
 import { ExplainCard } from '@/components/live/ExplainCard'
 import { useAuctionStore } from '@/stores/useAuctionStore'
-import { useSessionStore } from '@/stores/useSessionStore'
-import { getNextMinBid } from '@/utils/pricing'
 
 interface PhonePreviewProps {
   auction: AuctionSession | null
@@ -14,13 +12,11 @@ interface PhonePreviewProps {
 }
 
 export function PhonePreview({ auction, product, feed, nowMs }: PhonePreviewProps) {
-  const simulateOtherBid = useAuctionStore((s) => s.simulateOtherBid)
-  const users = useSessionStore((s) => s.users)
+  const startBot = useAuctionStore((s) => s.startBot)
 
   const handleSimulateBid = async () => {
     if (!auction || auction.status !== 'LIVE') return
-    const rival = users.find((u) => u.id !== auction.leaderUserId) ?? users[0]
-    await simulateOtherBid(auction.id, rival, getNextMinBid(auction))
+    await startBot(800, 1)
   }
 
   return (

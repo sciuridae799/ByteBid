@@ -3,6 +3,7 @@ import type { OrderItem } from '@/types/auction'
 import { OrderStatusBadge } from '@/components/common/StatusBadge'
 import { formatCountdown, formatDateTime, formatYuan } from '@/utils/format'
 import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useSessionStore } from '@/stores/useSessionStore'
 
 interface OrdersPanelProps {
   orders: OrderItem[]
@@ -11,12 +12,30 @@ interface OrdersPanelProps {
 
 export function OrdersPanel({ orders, nowMs }: OrdersPanelProps) {
   const payOrder = useAuctionStore((s) => s.payOrder)
+  const currentUser = useSessionStore((s) => s.currentUser)
+  const openAuthModal = useSessionStore((s) => s.openAuthModal)
+
+  if (!currentUser) {
+    return (
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] py-12 px-4 text-center space-y-3">
+        <ShoppingBag className="mx-auto h-8 w-8 text-white/25" />
+        <p className="text-xs text-white/55">登录后查看您的中拍与待支付订单</p>
+        <button
+          type="button"
+          onClick={() => openAuthModal({ preferRole: 'BUYER' })}
+          className="rounded-full bg-[#FE2C55] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#e8244b]"
+        >
+          立即登录
+        </button>
+      </div>
+    )
+  }
 
   if (orders.length === 0) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] py-12 text-center">
         <ShoppingBag className="mx-auto h-8 w-8 text-white/25" />
-        <p className="mt-2 text-xs text-white/45">当前买家暂无中拍订单</p>
+        <p className="mt-2 text-xs text-white/45">当前账号暂无中拍订单</p>
       </div>
     )
   }
