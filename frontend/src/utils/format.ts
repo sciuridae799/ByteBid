@@ -39,3 +39,20 @@ export function formatDateTime(ts: number): string {
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
+
+const AVATAR_BG_MAP: Record<string, string> = {
+  "from-blue-600 to-indigo-600": "from-blue-600 to-indigo-600",
+  "from-rose-500 to-orange-500": "from-rose-500 to-orange-500",
+  "from-blue-500 to-cyan-500": "from-blue-500 to-cyan-500",
+  "from-violet-500 to-fuchsia-500": "from-violet-500 to-fuchsia-500",
+  "from-emerald-500 to-teal-500": "from-emerald-500 to-teal-500",
+  "from-amber-500 to-orange-500": "from-amber-500 to-orange-500",
+  "from-pink-500 to-rose-500": "from-pink-500 to-rose-500",
+  "from-indigo-500 to-blue-500": "from-indigo-500 to-blue-500",
+  "from-cyan-500 to-sky-500": "from-cyan-500 to-sky-500",
+}
+
+export function resolveAvatarBg(bg?: string): string {
+  if (bg && AVATAR_BG_MAP[bg]) return AVATAR_BG_MAP[bg]
+  return "from-blue-600 to-indigo-600"
+}

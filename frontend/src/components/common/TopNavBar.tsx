@@ -1,3 +1,4 @@
+import { resolveAvatarBg } from '@/utils/format'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
@@ -118,7 +119,7 @@ export function TopNavBar() {
             target="_blank"
             rel="noreferrer"
             title="新开独立标签页登录另一买家账号，体验多人同时竞拍"
-            className={`hidden lg:inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`hidden xl:inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
               isLive
                 ? 'border border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -145,7 +146,7 @@ export function TopNavBar() {
             ) : (
               <WifiOff className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span className="hidden md:inline">
+            <span className="hidden xl:inline">
               {wsState === 'connected' ? '实时同步中' : '重连中...'}
             </span>
           </button>
@@ -158,7 +159,7 @@ export function TopNavBar() {
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">重置演示</span>
+              <span className="hidden xl:inline">重置演示</span>
             </button>
           )}
 
@@ -175,7 +176,7 @@ export function TopNavBar() {
                 }`}
               >
                 <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${currentUser.avatarBg} text-[11px] font-bold text-white`}
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${resolveAvatarBg(currentUser.avatarBg)} text-[11px] font-bold text-white`}
                 >
                   {currentUser.avatarText}
                 </span>
@@ -228,7 +229,7 @@ export function TopNavBar() {
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${u.avatarBg} text-[10px] font-bold text-white`}
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${resolveAvatarBg(u.avatarBg)} text-[10px] font-bold text-white`}
                             >
                               {u.avatarText}
                             </span>

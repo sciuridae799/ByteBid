@@ -1,3 +1,4 @@
+import { resolveAvatarBg } from '@/utils/format'
 import { useEffect, useState } from 'react'
 import { X, ShieldCheck, User, Store, LogIn, UserPlus, Sparkles, KeyRound } from 'lucide-react'
 import type { UserRole } from '@/types/auction'
@@ -115,7 +116,7 @@ export function AuthModal() {
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${acc.avatarBg} text-xs font-bold text-white`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${resolveAvatarBg(acc.avatarBg)} text-xs font-bold text-white`}
                 >
                   {acc.avatarText}
                 </span>
