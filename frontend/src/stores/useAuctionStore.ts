@@ -8,7 +8,7 @@ import type {
   Product,
   WsConnectionState,
 } from '@/types/auction'
-import { auctionApi } from '@/api/client'
+import { auctionApi, normalizeOrder, normalizeSnapshot } from '@/api/client'
 import { createAuctionSocket } from '@/ws/socket'
 import { makeId } from '@/utils/format'
 import { useSessionStore } from '@/stores/useSessionStore'
@@ -87,7 +87,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
       const currentUserId = useSessionStore.getState().currentUserId
 
       if (event.type === 'SNAPSHOT_SYNC') {
-        set({ ...event.snapshot })
+        set({ ...normalizeSnapshot(event.snapshot) })
       } else if (event.type === 'BID_ACCEPTED') {
         if (event.bid.triggeredExtend) {
           set({ extendFlashTs: Date.now() })
@@ -104,7 +104,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         }
       } else if (event.type === 'AUCTION_ENDED') {
         if (event.order && event.order.winnerUserId === currentUserId) {
-          set({ winOrderModal: event.order, outbidBanner: null })
+          set({ winOrderModal: normalizeOrder(event.order), outbidBanner: null })
         }
       }
     })

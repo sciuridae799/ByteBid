@@ -446,31 +446,94 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
+export function normalizeAuction(a: AuctionSession): AuctionSession {
+  return {
+    ...a,
+    isExplaining: Boolean(a.isExplaining),
+    leaderUserId: a.leaderUserId ?? null,
+    leaderName: a.leaderName ?? null,
+    startedAt: a.startedAt ?? null,
+    endAt: a.endAt ?? null,
+    endedAt: a.endedAt ?? null,
+    endReason: a.endReason ?? null,
+    rule: {
+      ...a.rule,
+      buyoutPrice: a.rule?.buyoutPrice ?? null,
+    },
+  }
+}
+
+export function normalizeOrder(o: OrderItem): OrderItem {
+  return {
+    ...o,
+    paidAt: o.paidAt ?? null,
+  }
+}
+
+export function normalizeSnapshot(snap: AuctionSnapshot): AuctionSnapshot {
+  return {
+    products: (snap.products ?? []).map((p) => ({
+      ...p,
+      serviceTags: p.serviceTags ?? [],
+    })),
+    auctions: (snap.auctions ?? []).map(normalizeAuction),
+    bids: snap.bids ?? [],
+    orders: (snap.orders ?? []).map(normalizeOrder),
+    templates: (snap.templates ?? []).map((t) => ({
+      ...t,
+      rule: { ...t.rule, buyoutPrice: t.rule?.buyoutPrice ?? null },
+    })),
+    feed: snap.feed ?? [],
+  }
+}
+
 const httpAuctionApi: AuctionApi = {
-  getSnapshot: () => requestJson<AuctionSnapshot>('/api/v1/snapshot'),
+  getSnapshot: async () => normalizeSnapshot(await requestJson<AuctionSnapshot>('/api/v1/snapshot')),
   createProduct: (input) =>
     requestJson<Product>('/api/v1/products', { method: 'POST', body: JSON.stringify(input) }),
-  launchAuction: (input) =>
-    requestJson<AuctionSession>('/api/v1/auctions/launch', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  placeBid: (input) =>
-    requestJson<PlaceBidResult>(`/api/v1/auctions/${input.auctionId}/bids`, {
+  launchAuction: async (input) =>
+    normalizeAuction(
+      await requestJson<AuctionSession>('/api/v1/auctions/launch', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    ),
+  placeBid: async (input) => {
+    const res = await requestJson<PlaceBidResult>(`/api/v1/auctions/${input.auctionId}/bids`, {
       method: 'POST',
       headers: { 'Idempotency-Key': input.requestId },
       body: JSON.stringify(input),
-    }),
-  forceEndAuction: (auctionId) =>
-    requestJson(`/api/v1/auctions/${auctionId}/force-end`, { method: 'POST' }),
-  toggleExplain: (auctionId) =>
-    requestJson<AuctionSession>(`/api/v1/auctions/${auctionId}/explain`, { method: 'POST' }),
-  settleExpiredAuctions: () => requestJson<AuctionSnapshot>('/api/v1/snapshot'),
-  payOrder: (orderId, address) =>
-    requestJson<OrderItem>(`/api/v1/orders/${orderId}/pay`, {
-      method: 'POST',
-      body: JSON.stringify({ address }),
-    }),
+    })
+    return {
+      ...res,
+      auction: res.auction ? normalizeAuction(res.auction) : undefined,
+      order: res.order ? normalizeOrder(res.order) : undefined,
+    }
+  },
+  forceEndAuction: async (auctionId) => {
+    const res = await requestJson<{ ok: boolean; reason?: string; auction?: AuctionSession; order?: OrderItem }>(
+      `/api/v1/auctions/${auctionId}/force-end`,
+      { method: 'POST' },
+    )
+    return {
+      ...res,
+      auction: res.auction ? normalizeAuction(res.auction) : undefined,
+      order: res.order ? normalizeOrder(res.order) : undefined,
+    }
+  },
+  toggleExplain: async (auctionId) =>
+    normalizeAuction(
+      await requestJson<AuctionSession>(`/api/v1/auctions/${auctionId}/explain`, { method: 'POST' }),
+    ),
+  settleExpiredAuctions: async () =>
+    normalizeSnapshot(await requestJson<AuctionSnapshot>('/api/v1/snapshot')),
+  payOrder: async (orderId, address) =>
+    normalizeOrder(
+      await requestJson<OrderItem>(`/api/v1/orders/${orderId}/pay`, {
+        method: 'POST',
+        body: JSON.stringify({ address }),
+      }),
+    ),
   saveRuleTemplate: (name, description, rule) =>
     requestJson<RuleTemplate>('/api/v1/rule-templates', {
       method: 'POST',
@@ -478,7 +541,8 @@ const httpAuctionApi: AuctionApi = {
     }),
   deleteRuleTemplate: (templateId) =>
     requestJson<void>(`/api/v1/rule-templates/${templateId}`, { method: 'DELETE' }),
-  resetDemoData: () => requestJson<AuctionSnapshot>('/api/v1/snapshot'),
+  resetDemoData: async () =>
+    normalizeSnapshot(await requestJson<AuctionSnapshot>('/api/v1/demo/reset', { method: 'POST' })),
 }
 
 export const auctionApi: AuctionApi =
