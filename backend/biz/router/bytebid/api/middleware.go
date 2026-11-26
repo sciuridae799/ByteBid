@@ -3,105 +3,127 @@
 package api
 
 import (
+	"bytebid/backend/biz/mw"
+
 	"github.com/cloudwego/hertz/pkg/app"
 )
 
 func rootMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _apiMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _v1Mw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _createproductMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _rule_templatesMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _saveruletemplateMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _deleteruletemplateMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _getsnapshotMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _createuserMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _auctionsMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _launchauctionMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _auction_idMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _placebidMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth()}
 }
 
 func _toggleexplainMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _forceendauctionMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _demoMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _resetdemoMw() []app.HandlerFunc {
-	// your code...
-	return nil
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
 
 func _ordersMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _order_idMw() []app.HandlerFunc {
-	// your code...
 	return nil
 }
 
 func _payorderMw() []app.HandlerFunc {
-	// your code...
+	return []app.HandlerFunc{mw.RequireAuth()}
+}
+
+func _authMw() []app.HandlerFunc {
+	return nil
+}
+
+func _listdemoaccountsMw() []app.HandlerFunc {
+	return nil
+}
+
+func _loginMw() []app.HandlerFunc {
+	return nil
+}
+
+func _getmeMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth()}
+}
+
+func _quickloginMw() []app.HandlerFunc {
+	return nil
+}
+
+func _registerMw() []app.HandlerFunc {
+	return nil
+}
+
+func _botMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
+}
+
+func _startbotMw() []app.HandlerFunc {
+	return nil
+}
+
+func _getbotstatusMw() []app.HandlerFunc {
+	return nil
+}
+
+func _stopbotMw() []app.HandlerFunc {
 	return nil
 }

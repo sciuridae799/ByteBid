@@ -7,6 +7,10 @@ log:
   file: "/var/log/auction/server.log"
   level: "info"
 
+jwt:
+  secret: "bytebid-local-dev-secret-override-in-env"
+  expire_hours: 24
+
 mysql:
   host: "127.0.0.1"
   port: 3306

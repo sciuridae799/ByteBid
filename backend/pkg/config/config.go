@@ -20,6 +20,11 @@ type Config struct {
 		Level string `yaml:"level"`
 	} `yaml:"log"`
 
+	JWT struct {
+		Secret      string `yaml:"secret"`
+		ExpireHours int    `yaml:"expire_hours"`
+	} `yaml:"jwt"`
+
 	MySQL struct {
 		Host               string `yaml:"host"`
 		Port               int    `yaml:"port"`
@@ -50,6 +55,10 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse config yaml: %w", err)
 	}
 
+	if cfg.JWT.ExpireHours <= 0 {
+		cfg.JWT.ExpireHours = 24
+	}
+
 	// Environment variable overrides (sourced from /home/ubuntu/.auction-infra.env)
 	overrideStr(&cfg.MySQL.Host, "MYSQL_HOST")
 	overrideInt(&cfg.MySQL.Port, "MYSQL_PORT")
@@ -61,6 +70,7 @@ func Load(path string) (*Config, error) {
 	overrideInt(&cfg.Redis.Port, "REDIS_PORT")
 	overrideStr(&cfg.Redis.Password, "REDIS_PASSWORD")
 
+	overrideStr(&cfg.JWT.Secret, "JWT_SECRET")
 	overrideStr(&cfg.Log.File, "BYTEBID_LOG_FILE")
 	return &cfg, nil
 }

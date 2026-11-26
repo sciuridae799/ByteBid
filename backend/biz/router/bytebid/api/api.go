@@ -38,6 +38,20 @@ func Register(r *server.Hertz) {
 				}
 			}
 			{
+				_auth := _v1.Group("/auth", _authMw()...)
+				_auth.GET("/demo-accounts", append(_listdemoaccountsMw(), api.ListDemoAccounts)...)
+				_auth.POST("/login", append(_loginMw(), api.Login)...)
+				_auth.GET("/me", append(_getmeMw(), api.GetMe)...)
+				_auth.POST("/quick-login", append(_quickloginMw(), api.QuickLogin)...)
+				_auth.POST("/register", append(_registerMw(), api.Register)...)
+			}
+			{
+				_bot := _v1.Group("/bot", _botMw()...)
+				_bot.POST("/start", append(_startbotMw(), api.StartBot)...)
+				_bot.GET("/status", append(_getbotstatusMw(), api.GetBotStatus)...)
+				_bot.POST("/stop", append(_stopbotMw(), api.StopBot)...)
+			}
+			{
 				_demo := _v1.Group("/demo", _demoMw()...)
 				_demo.POST("/reset", append(_resetdemoMw(), api.ResetDemo)...)
 			}

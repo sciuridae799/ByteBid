@@ -101,3 +101,17 @@ type DemoUserRow struct {
 }
 
 func (DemoUserRow) TableName() string { return "demo_users" }
+
+type UserRow struct {
+	ID           string `gorm:"column:id;primaryKey"`
+	Username     string `gorm:"column:username;uniqueIndex"`
+	DisplayName  string `gorm:"column:display_name"`
+	PasswordHash string `gorm:"column:password_hash"`
+	Role         string `gorm:"column:role"`
+	AvatarBg     string `gorm:"column:avatar_bg"`
+	AvatarText   string `gorm:"column:avatar_text"`
+	IsDemo       bool   `gorm:"column:is_demo"`
+	CreatedAt    int64  `gorm:"column:created_at"`
+}
+
+func (UserRow) TableName() string { return "users" }

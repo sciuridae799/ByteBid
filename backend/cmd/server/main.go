@@ -16,6 +16,7 @@ import (
 	"bytebid/backend/biz/worker"
 	"bytebid/backend/biz/ws"
 	"bytebid/backend/pkg/config"
+	"bytebid/backend/pkg/jwt"
 	"bytebid/backend/pkg/obs"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -57,7 +58,10 @@ func main() {
 	}
 	defer redisClient.Close()
 
-	aucSvc := service.NewAuctionService(repo, redisClient)
+	jwtMgr := jwt.NewManager(cfg.JWT.Secret, time.Duration(cfg.JWT.ExpireHours)*time.Hour)
+	mw.InitAuth(jwtMgr)
+
+	aucSvc := service.NewAuctionService(repo, redisClient, jwtMgr)
 	if err := aucSvc.Bootstrap(context.Background()); err != nil {
 		slog.Error("auction bootstrap failed", "err", err)
 		os.Exit(1)
@@ -89,6 +93,7 @@ func main() {
 
 	h.OnShutdown = append(h.OnShutdown, func(ctx context.Context) {
 		slog.Info("bytebid-api shutting down background workers")
+		aucSvc.StopBot()
 		bgCancel()
 		runner.Wait()
 	})

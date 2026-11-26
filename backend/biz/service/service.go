@@ -19,26 +19,34 @@ import (
 	ordpb "bytebid/backend/biz/model/bytebid/order"
 	usrpb "bytebid/backend/biz/model/bytebid/user"
 	"bytebid/backend/pkg/errno"
+	"bytebid/backend/pkg/jwt"
 	"bytebid/backend/pkg/obs"
 )
 
 type AuctionService struct {
-	repo  *mysql.Repo
-	redis *rdal.Client
+	repo   *mysql.Repo
+	redis  *rdal.Client
+	jwtMgr *jwt.Manager
+	bot    botState
 
 	feedMu sync.RWMutex
 	feed   []*apipb.LiveFeedEvent
 }
 
-func NewAuctionService(repo *mysql.Repo, redisClient *rdal.Client) *AuctionService {
+func NewAuctionService(repo *mysql.Repo, redisClient *rdal.Client, jwtMgr *jwt.Manager) *AuctionService {
 	return &AuctionService{
-		repo:  repo,
-		redis: redisClient,
-		feed:  make([]*apipb.LiveFeedEvent, 0, 40),
+		repo:   repo,
+		redis:  redisClient,
+		jwtMgr: jwtMgr,
+		feed:   make([]*apipb.LiveFeedEvent, 0, 40),
 	}
 }
 
 func (s *AuctionService) Bootstrap(ctx context.Context) error {
+	if err := s.EnsureDefaultUsers(ctx); err != nil {
+		return err
+	}
+
 	cnt, err := s.repo.CountProducts(ctx)
 	if err != nil {
 		return err
@@ -310,7 +318,15 @@ func (s *AuctionService) ToggleExplain(ctx context.Context, auctionID string) (*
 	return toAuctionDTO(row), nil
 }
 
-func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (*bidpb.PlaceBidResp, error) {
+func (s *AuctionService) PlaceBid(ctx context.Context, claims *jwt.Claims, req *bidpb.PlaceBidReq) (*bidpb.PlaceBidResp, error) {
+	if claims == nil {
+		return nil, errno.ErrUnauthorized
+	}
+	if claims.Role == "MERCHANT" {
+		msg := "商家主播账号不能参与自己直播间的竞拍，请切换买家账号"
+		return &bidpb.PlaceBidResp{Accepted: false, Reason: &msg}, nil
+	}
+
 	reqID := strings.TrimSpace(req.RequestId)
 	if reqID == "" && req.IdempotencyKey != nil {
 		reqID = strings.TrimSpace(*req.IdempotencyKey)
@@ -319,10 +335,19 @@ func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (
 		reqID = genID("req")
 	}
 
+	return s.PlaceBidAsUser(ctx, req.AuctionID, claims.UserID, claims.Name, req.Amount, reqID)
+}
+
+func (s *AuctionService) PlaceBidAsUser(
+	ctx context.Context,
+	auctionID, userID, userName string,
+	amount int64,
+	reqID string,
+) (*bidpb.PlaceBidResp, error) {
 	bidID := genID("bid")
 	now := time.Now().UnixMilli()
 
-	outcome, err := s.redis.PlaceBidAtomic(ctx, req.AuctionID, bidID, req.UserId, req.UserName, req.Amount, reqID, now)
+	outcome, err := s.redis.PlaceBidAtomic(ctx, auctionID, bidID, userID, userName, amount, reqID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -333,15 +358,15 @@ func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (
 		}, nil
 	}
 
-	row, err := s.repo.GetAuction(ctx, req.AuctionID)
+	row, err := s.repo.GetAuction(ctx, auctionID)
 	if err != nil {
 		return nil, err
 	}
-	row.CurrentPrice = req.Amount
+	row.CurrentPrice = amount
 	row.BidCount = outcome.NewBidCount
 	row.ViewerCount = outcome.NewViewerCnt
-	row.LeaderUserID = strPtr(req.UserId)
-	row.LeaderName = strPtr(req.UserName)
+	row.LeaderUserID = strPtr(userID)
+	row.LeaderName = strPtr(userName)
 	row.EndAt = i64Ptr(outcome.NewEndAt)
 	row.ExtendedCount = outcome.NewExtendedCnt
 	row.Version = outcome.NewVersion
@@ -351,32 +376,29 @@ func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (
 		row.IsExplaining = false
 		row.EndedAt = i64Ptr(now)
 		row.EndReason = strPtr("BUYOUT")
-	}
-	// Note: regular bids are durably written via Redis Stream consumer, while we also sync hot summary for buyouts immediately
-	if outcome.IsBuyout {
 		_ = s.repo.UpdateAuctionHotState(ctx, row)
 	}
 
 	bidDTO := &bidpb.BidRecord{
 		ID:              bidID,
-		AuctionId:       req.AuctionID,
-		UserId:          req.UserId,
-		UserName:        req.UserName,
-		Amount:          req.Amount,
+		AuctionId:       auctionID,
+		UserId:          userID,
+		UserName:        userName,
+		Amount:          amount,
 		IsBuyout:        outcome.IsBuyout,
 		TriggeredExtend: outcome.TriggeredExtend,
 		CreatedAt:       now,
 	}
 	aucDTO := toAuctionDTO(row)
 
-	s.pushFeed(req.AuctionID, "BID", fmt.Sprintf("%s 出价", maskName(req.UserName)), formatYuan(req.Amount))
+	s.pushFeed(auctionID, "BID", fmt.Sprintf("%s 出价", maskName(userName)), formatYuan(amount))
 	if outcome.TriggeredExtend {
-		s.pushFeed(req.AuctionID, "EXTEND", "末段抢拍触发防狙击延时", fmt.Sprintf("+%ds", row.ExtendSec))
+		s.pushFeed(auctionID, "EXTEND", "末段抢拍触发防狙击延时", fmt.Sprintf("+%ds", row.ExtendSec))
 	}
 
 	var ordDTO *ordpb.OrderItem
 	if outcome.IsBuyout {
-		ordRow, err := s.createOrderForWinner(ctx, row, req.UserId, req.UserName, req.Amount, now, "BUYOUT")
+		ordRow, err := s.createOrderForWinner(ctx, row, userID, userName, amount, now, "BUYOUT")
 		if err == nil && ordRow != nil {
 			ordDTO = toOrderDTO(ordRow)
 		}
@@ -384,7 +406,7 @@ func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (
 	}
 
 	var outbidPtr *string
-	if outcome.PrevLeaderID != "" && outcome.PrevLeaderID != req.UserId {
+	if outcome.PrevLeaderID != "" && outcome.PrevLeaderID != userID {
 		outbidPtr = strPtr(outcome.PrevLeaderID)
 	}
 	_ = s.redis.PublishEvent(ctx, map[string]any{
@@ -408,7 +430,7 @@ func (s *AuctionService) PlaceBid(ctx context.Context, req *bidpb.PlaceBidReq) (
 		Auction:      aucDTO,
 		Order:        ordDTO,
 		OutbidUserId: outbidPtr,
-		OutbidAmount: &req.Amount,
+		OutbidAmount: &amount,
 	}, nil
 }
 
@@ -559,7 +581,18 @@ func (s *AuctionService) createOrderForWinner(
 	return saved, nil
 }
 
-func (s *AuctionService) PayOrder(ctx context.Context, req *ordpb.PayOrderReq) (*ordpb.OrderItem, error) {
+func (s *AuctionService) PayOrder(ctx context.Context, claims *jwt.Claims, req *ordpb.PayOrderReq) (*ordpb.OrderItem, error) {
+	if claims == nil {
+		return nil, errno.ErrUnauthorized
+	}
+	existing, err := s.repo.GetOrder(ctx, req.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	if existing.WinnerUserID != claims.UserID && claims.Role != "MERCHANT" {
+		return nil, errno.ErrForbidden
+	}
+
 	addr := ""
 	if req.Address != nil {
 		addr = strings.TrimSpace(*req.Address)
@@ -571,7 +604,7 @@ func (s *AuctionService) PayOrder(ctx context.Context, req *ordpb.PayOrderReq) (
 	dto := toOrderDTO(ord)
 	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "ORDER_PAID", "order": dto})
 	s.broadcastSnapshot(ctx)
-	slog.Info("order paid", "order_id", ord.ID, "amount", ord.FinalPrice)
+	slog.Info("order paid", "order_id", ord.ID, "amount", ord.FinalPrice, "payer_id", claims.UserID)
 	return dto, nil
 }
 
@@ -601,8 +634,12 @@ func (s *AuctionService) CreateUser(ctx context.Context, req *usrpb.CreateUserRe
 }
 
 func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SnapshotResp, error) {
+	s.StopBot()
 	products, templates, auctions, bids, orders, users := buildSeedData()
 	if err := s.repo.TruncateAndSeed(ctx, products, templates, auctions, bids, orders, users); err != nil {
+		return nil, err
+	}
+	if err := s.EnsureDefaultUsers(ctx); err != nil {
 		return nil, err
 	}
 	if err := s.redis.FlushAuctionKeys(ctx); err != nil {

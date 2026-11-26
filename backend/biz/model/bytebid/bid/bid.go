@@ -531,8 +531,8 @@ func (p *BidRecord) String() string {
 type PlaceBidReq struct {
 	AuctionID      string  `thrift:"auction_id,1,required" json:"auction_id,required" path:"auction_id,required"`
 	IdempotencyKey *string `thrift:"idempotency_key,2,optional" header:"Idempotency-Key" json:"idempotency_key,omitempty"`
-	UserId         string  `thrift:"userId,3,required" form:"userId,required" json:"userId,required"`
-	UserName       string  `thrift:"userName,4,required" form:"userName,required" json:"userName,required"`
+	UserId         *string `thrift:"userId,3,optional" form:"userId" json:"userId,omitempty"`
+	UserName       *string `thrift:"userName,4,optional" form:"userName" json:"userName,omitempty"`
 	Amount         int64   `thrift:"amount,5,required" form:"amount,required" json:"amount,required"`
 	RequestId      string  `thrift:"requestId,6,required" form:"requestId,required" json:"requestId,required"`
 }
@@ -557,12 +557,22 @@ func (p *PlaceBidReq) GetIdempotencyKey() (v string) {
 	return *p.IdempotencyKey
 }
 
+var PlaceBidReq_UserId_DEFAULT string
+
 func (p *PlaceBidReq) GetUserId() (v string) {
-	return p.UserId
+	if !p.IsSetUserId() {
+		return PlaceBidReq_UserId_DEFAULT
+	}
+	return *p.UserId
 }
 
+var PlaceBidReq_UserName_DEFAULT string
+
 func (p *PlaceBidReq) GetUserName() (v string) {
-	return p.UserName
+	if !p.IsSetUserName() {
+		return PlaceBidReq_UserName_DEFAULT
+	}
+	return *p.UserName
 }
 
 func (p *PlaceBidReq) GetAmount() (v int64) {
@@ -586,13 +596,19 @@ func (p *PlaceBidReq) IsSetIdempotencyKey() bool {
 	return p.IdempotencyKey != nil
 }
 
+func (p *PlaceBidReq) IsSetUserId() bool {
+	return p.UserId != nil
+}
+
+func (p *PlaceBidReq) IsSetUserName() bool {
+	return p.UserName != nil
+}
+
 func (p *PlaceBidReq) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
 	var issetAuctionID bool = false
-	var issetUserId bool = false
-	var issetUserName bool = false
 	var issetAmount bool = false
 	var issetRequestId bool = false
 
@@ -632,7 +648,6 @@ func (p *PlaceBidReq) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField3(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetUserId = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -641,7 +656,6 @@ func (p *PlaceBidReq) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetUserName = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -678,16 +692,6 @@ func (p *PlaceBidReq) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetAuctionID {
 		fieldId = 1
-		goto RequiredFieldNotSetError
-	}
-
-	if !issetUserId {
-		fieldId = 3
-		goto RequiredFieldNotSetError
-	}
-
-	if !issetUserName {
-		fieldId = 4
 		goto RequiredFieldNotSetError
 	}
 
@@ -742,22 +746,22 @@ func (p *PlaceBidReq) ReadField2(iprot thrift.TProtocol) error {
 }
 func (p *PlaceBidReq) ReadField3(iprot thrift.TProtocol) error {
 
-	var _field string
+	var _field *string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = v
+		_field = &v
 	}
 	p.UserId = _field
 	return nil
 }
 func (p *PlaceBidReq) ReadField4(iprot thrift.TProtocol) error {
 
-	var _field string
+	var _field *string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = v
+		_field = &v
 	}
 	p.UserName = _field
 	return nil
@@ -870,14 +874,16 @@ WriteFieldEndError:
 }
 
 func (p *PlaceBidReq) writeField3(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("userId", thrift.STRING, 3); err != nil {
-		goto WriteFieldBeginError
-	}
-	if err := oprot.WriteString(p.UserId); err != nil {
-		return err
-	}
-	if err = oprot.WriteFieldEnd(); err != nil {
-		goto WriteFieldEndError
+	if p.IsSetUserId() {
+		if err = oprot.WriteFieldBegin("userId", thrift.STRING, 3); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.UserId); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
 	}
 	return nil
 WriteFieldBeginError:
@@ -887,14 +893,16 @@ WriteFieldEndError:
 }
 
 func (p *PlaceBidReq) writeField4(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("userName", thrift.STRING, 4); err != nil {
-		goto WriteFieldBeginError
-	}
-	if err := oprot.WriteString(p.UserName); err != nil {
-		return err
-	}
-	if err = oprot.WriteFieldEnd(); err != nil {
-		goto WriteFieldEndError
+	if p.IsSetUserName() {
+		if err = oprot.WriteFieldBegin("userName", thrift.STRING, 4); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.UserName); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
 	}
 	return nil
 WriteFieldBeginError:

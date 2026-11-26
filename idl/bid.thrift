@@ -17,8 +17,8 @@ struct BidRecord {
 struct PlaceBidReq {
     1: required string auction_id (api.path="auction_id")
     2: optional string idempotency_key (api.header="Idempotency-Key")
-    3: required string userId (api.body="userId")
-    4: required string userName (api.body="userName")
+    3: optional string userId (api.body="userId")
+    4: optional string userName (api.body="userName")
     5: required i64 amount (api.body="amount")
     6: required string requestId (api.body="requestId")
 }
