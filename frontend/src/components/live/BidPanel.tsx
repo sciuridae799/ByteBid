@@ -1,0 +1,269 @@
+import { useEffect, useState } from 'react'
+import {
+  Minus,
+  Plus,
+  Zap,
+  ShieldCheck,
+  AlertTriangle,
+  Clock,
+  Crown,
+  Sparkles,
+} from 'lucide-react'
+import type { AuctionSession, Product } from '@/types/auction'
+import { formatCountdown, formatYuan, maskUserName } from '@/utils/format'
+import { getNextMinBid, getQuickBidOptions, getStepIncrement } from '@/utils/pricing'
+import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useSessionStore } from '@/stores/useSessionStore'
+
+interface BidPanelProps {
+  auction: AuctionSession | null
+  product: Product | null
+  nowMs: number
+}
+
+export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
+  const currentUserId = useSessionStore((s) => s.currentUserId)
+  const placeBid = useAuctionStore((s) => s.placeBid)
+  const outbidBanner = useAuctionStore((s) => s.outbidBanner)
+  const dismissOutbid = useAuctionStore((s) => s.dismissOutbid)
+  const extendFlashTs = useAuctionStore((s) => s.extendFlashTs)
+
+  const [bidAmount, setBidAmount] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
+
+  const minBid = auction ? getNextMinBid(auction) : 0
+  const step = auction ? getStepIncrement(auction.currentPrice, auction.rule) : 10
+
+  useEffect(() => {
+    if (auction) {
+      setBidAmount(getNextMinBid(auction))
+    }
+  }, [auction?.id, auction?.currentPrice, auction?.bidCount])
+
+  if (!auction || !product) {
+    return (
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center text-sm text-white/50">
+        当前直播间暂无进行中的竞拍，请前往「商家中控台」选择商品开拍。
+      </div>
+    )
+  }
+
+  const isLive = auction.status === 'LIVE'
+  const isLeading = isLive && auction.leaderUserId === currentUserId
+  const remainingMs = auction.endAt ? Math.max(0, auction.endAt - nowMs) : 0
+  const isUrgent = isLive && remainingMs > 0 && remainingMs <= 10_000
+  const showExtendFlash = extendFlashTs !== null && nowMs - extendFlashTs < 3500
+  const quickOptions = getQuickBidOptions(auction)
+  const buyout = auction.rule.buyoutPrice
+  const buyoutPct =
+    buyout && buyout > 0 ? Math.min(100, Math.round((auction.currentPrice / buyout) * 100)) : null
+
+  const adjustAmount = (delta: number) => {
+    const next = bidAmount + delta
+    const clampedMin = Math.max(minBid, next)
+    setBidAmount(buyout !== null ? Math.min(buyout, clampedMin) : clampedMin)
+  }
+
+  const handleSubmit = async (amount = bidAmount) => {
+    if (!isLive || isLeading || submitting) return
+    setSubmitting(true)
+    try {
+      await placeBid(auction.id, amount)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {outbidBanner && outbidBanner.auctionId === auction.id && isLive && (
+        <div className="animate-slide-up flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-200">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              您已被 <strong>{maskUserName(outbidBanner.newLeaderName)}</strong> 超越（最新{' '}
+              <strong className="text-amber-300">{formatYuan(outbidBanner.newPrice)}</strong>）
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={dismissOutbid}
+            className="shrink-0 whitespace-nowrap text-amber-300/75 hover:text-amber-100"
+          >
+            知道了
+          </button>
+        </div>
+      )}
+
+      {showExtendFlash && (
+        <div className="animate-slide-up flex items-center gap-2 rounded-xl border border-orange-400/35 bg-gradient-to-r from-orange-500/20 to-rose-500/20 px-3.5 py-2 text-xs font-medium text-orange-200">
+          <Sparkles className="h-4 w-4 text-orange-400 shrink-0" />
+          末段有人出价，已自动触发防狙击延时 +{auction.rule.extendSec}s！
+        </div>
+      )}
+
+      {/* Price & Countdown Hero */}
+      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs text-white/55">
+              <span>{auction.bidCount > 0 ? '当前最高价' : '起拍价'}</span>
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80">
+                {auction.bidCount} 次出价
+              </span>
+            </div>
+            <div
+              key={auction.version}
+              className="animate-price-pop mt-1 tabular-nums text-3xl font-extrabold tracking-tight text-white"
+            >
+              {formatYuan(auction.currentPrice)}
+            </div>
+          </div>
+
+          <div className="text-right">
+            <div className="text-[11px] text-white/50">
+              {isLive ? '距结拍剩余' : '场次状态'}
+            </div>
+            <div
+              className={`mt-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 tabular-nums text-sm font-bold ${
+                isUrgent
+                  ? 'bg-[#FE2C55] text-white animate-pulse'
+                  : isLive
+                    ? 'bg-white/10 text-white'
+                    : 'bg-white/5 text-white/50'
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              {isLive ? formatCountdown(remainingMs) : auction.status === 'SOLD' ? '已成交' : '已结束'}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs">
+          <div className="flex items-center gap-1.5 text-white/85">
+            <Crown className={`h-3.5 w-3.5 shrink-0 ${auction.leaderName ? 'text-amber-400' : 'text-white/30'}`} />
+            {auction.leaderName ? (
+              <span>
+                领先：
+                <strong className={isLeading ? 'text-emerald-400' : 'text-white'}>
+                  {isLeading ? `${auction.leaderName}（我）` : maskUserName(auction.leaderName)}
+                </strong>
+              </span>
+            ) : (
+              <span className="text-white/45">暂无人出价，抢占首拍</span>
+            )}
+          </div>
+          <div className="text-[11px] text-white/50">
+            {auction.rule.incrementMode === 'RULE_BASED'
+              ? `阶梯加价 +${formatYuan(step)}`
+              : `固定加价 +${formatYuan(step)}`}
+            {auction.rule.extendSec > 0 ? ` · 延时 ${auction.rule.extendSec}s` : ''}
+          </div>
+        </div>
+
+        {buyout !== null && buyoutPct !== null && (
+          <div className="mt-3">
+            <div className="flex items-center justify-between text-[11px] text-white/60">
+              <span>封顶一口价 {formatYuan(buyout)}</span>
+              <span className="tabular-nums">{buyoutPct}%</span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FE2C55] transition-all duration-300"
+                style={{ width: `${buyoutPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Consumer Bidding Controls */}
+      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 p-1.5">
+          <button
+            type="button"
+            disabled={!isLive || bidAmount <= minBid}
+            onClick={() => adjustAmount(-step)}
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <div className="text-center">
+            <div className="text-[10px] text-white/45">我的出价（最低 {formatYuan(minBid)}）</div>
+            <div className="tabular-nums text-xl font-bold text-white">{formatYuan(bidAmount)}</div>
+          </div>
+          <button
+            type="button"
+            disabled={!isLive || (buyout !== null && bidAmount >= buyout)}
+            onClick={() => adjustAmount(step)}
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {quickOptions.map((opt) => (
+            <button
+              key={opt.amount}
+              type="button"
+              disabled={!isLive || isLeading}
+              onClick={() => setBidAmount(opt.amount)}
+              className={`rounded-xl border px-2 py-2 text-center transition-all disabled:opacity-35 ${
+                bidAmount === opt.amount
+                  ? opt.isBuyout
+                    ? 'border-amber-400 bg-amber-400/15 text-amber-300'
+                    : 'border-[#FE2C55] bg-[#FE2C55]/15 text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-white/25'
+              }`}
+            >
+              <div className="text-[11px] font-medium opacity-80">{opt.label}</div>
+              <div className="tabular-nums text-xs font-bold">{formatYuan(opt.amount)}</div>
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={!isLive || isLeading || submitting}
+          onClick={() => void handleSubmit()}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-all ${
+            !isLive
+              ? 'bg-white/10 text-white/40 cursor-not-allowed'
+              : isLeading
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-not-allowed'
+                : 'bg-gradient-to-r from-[#FE2C55] to-orange-500 text-white shadow-lg shadow-rose-500/25 hover:brightness-110 active:scale-[0.99]'
+          }`}
+        >
+          {!isLive ? (
+            '本场竞拍已结束'
+          ) : isLeading ? (
+            <>
+              <ShieldCheck className="h-4 w-4" />
+              您当前已领先，暂无需加价
+            </>
+          ) : buyout !== null && bidAmount >= buyout ? (
+            <>
+              <Zap className="h-4 w-4" />
+              封顶直拍立即成交 · {formatYuan(bidAmount)}
+            </>
+          ) : (
+            <>
+              <Zap className="h-4 w-4" />
+              立即出价 · {formatYuan(bidAmount)}
+            </>
+          )}
+        </button>
+
+        <div className="flex items-center justify-center gap-3 text-[11px] text-white/45">
+          {product.serviceTags.slice(0, 3).map((tag) => (
+            <span key={tag} className="inline-flex items-center gap-1">
+              <span className="h-1 w-1 rounded-full bg-white/35" />
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

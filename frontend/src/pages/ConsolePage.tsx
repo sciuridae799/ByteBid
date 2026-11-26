@@ -1,0 +1,551 @@
+import { useMemo, useState } from 'react'
+import {
+  Radio,
+  Package,
+  History,
+  Plus,
+  Play,
+  FileText,
+  Megaphone,
+  MegaphoneOff,
+  CheckCircle2,
+  Check,
+  Gavel,
+  TrendingUp,
+  Clock,
+  ExternalLink,
+} from 'lucide-react'
+import type { AuctionRule, Product } from '@/types/auction'
+import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useNow } from '@/utils/useNow'
+import { ProductArtwork } from '@/components/common/ProductArtwork'
+import { AuctionStatusBadge } from '@/components/common/StatusBadge'
+import { PhonePreview } from '@/components/console/PhonePreview'
+import { LaunchAuctionDrawer } from '@/components/console/LaunchAuctionDrawer'
+import { ProductFormModal } from '@/components/console/ProductFormModal'
+import { BidHistoryModal } from '@/components/console/BidHistoryModal'
+import { RuleTemplatesTab } from '@/components/console/RuleTemplatesTab'
+import { HistoryRecordsTab } from '@/components/console/HistoryRecordsTab'
+import { formatCountdown, formatShortDuration, formatYuan, maskUserName } from '@/utils/format'
+
+type ConsoleTab = 'live_console' | 'products_templates' | 'history'
+
+const STEPS = [
+  '发布竞拍商品',
+  '配置竞拍规则',
+  '中控台开拍',
+  '买家实时出价',
+  '结拍成单履约',
+]
+
+export function ConsolePage() {
+  const {
+    products,
+    auctions,
+    bids,
+    orders,
+    templates,
+    feed,
+    createProduct,
+    launchAuction,
+    forceEndAuction,
+    toggleExplain,
+  } = useAuctionStore()
+
+  const now = useNow(250)
+  const [tab, setTab] = useState<ConsoleTab>('live_console')
+  const [launchTarget, setLaunchTarget] = useState<{ product: Product; rule?: AuctionRule } | null>(null)
+  const [productModalOpen, setProductModalOpen] = useState(false)
+  const [inspectAuctionId, setInspectAuctionId] = useState<string | null>(null)
+
+  const liveAuction = useMemo(
+    () => auctions.find((a) => a.status === 'LIVE') ?? null,
+    [auctions],
+  )
+  const liveProduct = useMemo(
+    () => products.find((p) => p.id === liveAuction?.productId) ?? null,
+    [products, liveAuction],
+  )
+
+  const inspectAuction = auctions.find((a) => a.id === inspectAuctionId) ?? null
+  const inspectProduct = products.find((p) => p.id === inspectAuction?.productId) ?? null
+  const inspectBids = inspectAuction ? bids.filter((b) => b.auctionId === inspectAuction.id) : []
+  const inspectOrder = inspectAuction
+    ? orders.find((o) => o.auctionId === inspectAuction.id)
+    : undefined
+
+  // Real state-driven active step (0..4)
+  const activeStepIdx = useMemo(() => {
+    if (liveAuction) return liveAuction.bidCount > 0 ? 3 : 2
+    if (orders.some((o) => o.status === 'PENDING_PAY')) return 4
+    return 1
+  }, [liveAuction, orders])
+
+  const totalGmv = orders.reduce((acc, o) => acc + o.finalPrice, 0)
+  const paidOrdersCount = orders.filter((o) => o.status === 'PAID').length
+  const pendingOrders = orders.filter((o) => o.status === 'PENDING_PAY').length
+  const totalExtends = auctions.reduce((acc, a) => acc + a.extendedCount, 0)
+
+  const consoleRows = useMemo(() => {
+    const orderWeight = { LIVE: 0, PREVIEW: 1, SOLD: 2, UNSOLD: 3 }
+    return [...auctions].sort((a, b) => orderWeight[a.status] - orderWeight[b.status])
+  }, [auctions])
+
+  return (
+    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
+      <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row">
+        {/* Left Doudian Sidebar (slim 192px for generous table room) */}
+        <aside className="w-full lg:w-48 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white p-3 flex flex-col justify-between">
+          <div>
+            <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+              抖店 · 竞拍工作台
+            </div>
+            <nav className="flex lg:flex-col gap-1 overflow-x-auto">
+              {(
+                [
+                  { key: 'live_console', label: '直播中控台', icon: Radio },
+                  { key: 'products_templates', label: '商品与模板', icon: Package },
+                  { key: 'history', label: '记录与订单', icon: History },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon
+                const active = tab === item.key
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setTab(item.key)}
+                    className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-blue-50 text-[#1664FF]'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+
+          {/* Purposeful Sidebar Footer */}
+          <div className="mt-6 hidden lg:block space-y-2.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-[11px] space-y-1.5">
+              <div className="flex items-center justify-between font-semibold text-slate-700">
+                <span>直播间状态</span>
+                <span className={liveAuction ? 'text-rose-500' : 'text-slate-400'}>
+                  {liveAuction ? '● 竞拍中' : '空闲'}
+                </span>
+              </div>
+              <p className="leading-relaxed text-slate-500">
+                同一时刻仅支持 1 件开拍，开拍后不可编辑或取消。
+              </p>
+            </div>
+            <a
+              href="/live"
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-blue-300 hover:text-[#1664FF] transition-colors"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              打开买家直播间
+            </a>
+          </div>
+        </aside>
+
+        {/* Main Workspace */}
+        <main className="min-w-0 flex-1 p-4 sm:p-5 space-y-4">
+          {/* Live State-Driven 5-Step Progress Strip */}
+          <div className="hidden md:flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+            {STEPS.map((label, i) => {
+              const isDone = i < activeStepIdx
+              const isCurrent = i === activeStepIdx
+              return (
+                <div key={label} className="flex items-center gap-2 whitespace-nowrap">
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                      isDone
+                        ? 'bg-emerald-500 text-white'
+                        : isCurrent
+                          ? 'bg-[#1664FF] text-white ring-4 ring-blue-100'
+                          : 'bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    {isDone ? <Check className="h-3 w-3" /> : i + 1}
+                  </span>
+                  <span
+                    className={
+                      isCurrent
+                        ? 'font-bold text-[#1664FF]'
+                        : isDone
+                          ? 'font-medium text-slate-700'
+                          : 'text-slate-400'
+                    }
+                  >
+                    {label}
+                  </span>
+                  {i < STEPS.length - 1 && (
+                    <span className={`ml-1.5 text-xs ${isDone ? 'text-emerald-400' : 'text-slate-200'}`}>
+                      ──
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {tab === 'live_console' && (
+            <>
+              {/* Refined High-Signal KPI Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div
+                  className={`rounded-xl border p-3.5 ${
+                    liveAuction
+                      ? 'border-rose-200 bg-gradient-to-br from-rose-50/60 to-white'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span className="font-medium">当前在拍最高价</span>
+                    <Radio
+                      className={`h-4 w-4 ${liveAuction ? 'text-[#FE2C55] animate-pulse' : 'text-slate-300'}`}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                      {liveAuction ? formatYuan(liveAuction.currentPrice) : '待开拍'}
+                    </span>
+                    {liveAuction?.leaderName && (
+                      <span className="truncate text-[11px] font-medium text-rose-600">
+                        {maskUserName(liveAuction.leaderName)} 领先
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span className="font-medium">累计出价次数</span>
+                    <Gavel className="h-4 w-4 text-[#1664FF]" />
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                      {bids.length}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      防狙击延时 {totalExtends} 次
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span className="font-medium">成交总金额</span>
+                    <TrendingUp className="h-4 w-4 text-emerald-500" />
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                      {formatYuan(totalGmv)}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      已支付 {paidOrdersCount} / {orders.length} 笔
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span className="font-medium">待买家支付</span>
+                    <Clock className={`h-4 w-4 ${pendingOrders > 0 ? 'text-amber-500' : 'text-slate-300'}`} />
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                      {pendingOrders} 笔
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {pendingOrders > 0 ? '等待买家付款' : '暂无待付订单'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Split Layout: Compact 264px PhonePreview + Generous Zero-Wrap Table */}
+              <div className="grid grid-cols-1 xl:grid-cols-[264px_1fr] gap-4 items-start">
+                <PhonePreview
+                  auction={liveAuction}
+                  product={liveProduct}
+                  feed={feed}
+                  nowMs={now}
+                />
+
+                <div className="min-w-0 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">直播竞拍商品列表</h2>
+                      <p className="text-xs text-slate-500">
+                        共 {consoleRows.length} 件 · 点击「开始竞拍」在右侧抽屉快速配置开拍
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setProductModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1664FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      <Plus className="h-3.5 w-3.5 shrink-0" />
+                      发布竞拍商品
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="px-4 py-2.5 font-medium whitespace-nowrap">商品信息</th>
+                          <th className="px-3 py-2.5 font-medium whitespace-nowrap">竞拍规则</th>
+                          <th className="px-3 py-2.5 font-medium whitespace-nowrap">当前出价</th>
+                          <th className="px-3 py-2.5 font-medium whitespace-nowrap">状态</th>
+                          <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {consoleRows.map((a) => {
+                          const prod = products.find((p) => p.id === a.productId)
+                          if (!prod) return null
+                          const remainingMs = a.endAt ? Math.max(0, a.endAt - now) : 0
+                          const canLaunch = !liveAuction && a.status !== 'LIVE'
+
+                          return (
+                            <tr
+                              key={a.id}
+                              className={a.status === 'LIVE' ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'}
+                            >
+                              <td className="px-4 py-3">
+                                <div className="flex items-center gap-2.5">
+                                  <ProductArtwork product={prod} size="xs" showAuctionTag />
+                                  <div className="min-w-0 max-w-[180px] 2xl:max-w-[230px]">
+                                    <div className="flex items-center gap-1.5">
+                                      {a.isExplaining && (
+                                        <span className="shrink-0 whitespace-nowrap rounded bg-[#FE2C55] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                          讲解中
+                                        </span>
+                                      )}
+                                      <span className="truncate font-semibold text-slate-900" title={prod.title}>
+                                        {prod.title}
+                                      </span>
+                                    </div>
+                                    <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                                      {prod.category} · {prod.visual.spec}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="px-3 py-3 text-slate-600 whitespace-nowrap">
+                                <div className="font-medium text-slate-800">
+                                  起拍 {formatYuan(a.rule.startPrice)} ·{' '}
+                                  {a.rule.incrementMode === 'RULE_BASED'
+                                    ? '8档阶梯'
+                                    : `+¥${a.rule.fixedIncrement}`}
+                                </div>
+                                <div className="mt-0.5 text-[11px] text-slate-400">
+                                  {formatShortDuration(a.rule.durationSec)} / 延时 {a.rule.extendSec}s
+                                  {a.rule.buyoutPrice !== null && ` / 封顶 ${formatYuan(a.rule.buyoutPrice)}`}
+                                </div>
+                              </td>
+
+                              <td className="px-3 py-3 whitespace-nowrap">
+                                <div className="tabular-nums font-bold text-[#FE2C55]">
+                                  {formatYuan(a.currentPrice)}
+                                </div>
+                                <div className="mt-0.5 text-[11px] text-slate-500">
+                                  {a.leaderName
+                                    ? `${maskUserName(a.leaderName)} · ${a.bidCount}次`
+                                    : '暂无出价'}
+                                </div>
+                              </td>
+
+                              <td className="px-3 py-3 whitespace-nowrap">
+                                <div className="flex flex-col items-start gap-1">
+                                  <AuctionStatusBadge status={a.status} />
+                                  {a.status === 'LIVE' && (
+                                    <span className="tabular-nums text-[11px] font-bold text-rose-600">
+                                      {formatCountdown(remainingMs)}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {a.status === 'LIVE' ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => void toggleExplain(a.id)}
+                                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                      >
+                                        {a.isExplaining ? (
+                                          <>
+                                            <MegaphoneOff className="h-3 w-3 shrink-0" />
+                                            取消讲解
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Megaphone className="h-3 w-3 shrink-0" />
+                                            弹出讲解
+                                          </>
+                                        )}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setInspectAuctionId(a.id)}
+                                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#1664FF] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700"
+                                      >
+                                        <FileText className="h-3 w-3 shrink-0" />
+                                        出价管理
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={!canLaunch}
+                                        title={
+                                          canLaunch
+                                            ? '配置规则并开拍'
+                                            : '已有商品正在竞拍中，请等待当前场次结拍'
+                                        }
+                                        onClick={() =>
+                                          setLaunchTarget({ product: prod, rule: a.rule })
+                                        }
+                                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#1664FF] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                                      >
+                                        <Play className="h-3 w-3 shrink-0" />
+                                        {a.status === 'PREVIEW' ? '开始竞拍' : '再次开拍'}
+                                      </button>
+                                      {a.bidCount > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setInspectAuctionId(a.id)}
+                                          className="inline-flex items-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:border-blue-300 hover:text-[#1664FF]"
+                                        >
+                                          流水
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'products_templates' && (
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">竞拍商品库（{products.length}）</h2>
+                    <p className="text-xs text-slate-500">管理可随时推入直播间开拍的精选商品</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProductModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1664FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                    新建竞拍商品
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {products.map((prod) => (
+                    <div
+                      key={prod.id}
+                      className="flex gap-3.5 rounded-2xl border border-slate-200 bg-white p-4"
+                    >
+                      <ProductArtwork product={prod} size="md" showAuctionTag />
+                      <div className="min-w-0 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="line-clamp-2 text-xs font-bold text-slate-900">
+                            {prod.title}
+                          </div>
+                          <div className="mt-1 text-[11px] text-slate-500">
+                            {prod.visual.origin} · {prod.visual.spec}
+                          </div>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600">
+                            <CheckCircle2 className="h-3 w-3" />
+                            可开拍
+                          </span>
+                          <button
+                            type="button"
+                            disabled={Boolean(liveAuction)}
+                            onClick={() => setLaunchTarget({ product: prod })}
+                            className="whitespace-nowrap text-xs font-semibold text-[#1664FF] hover:underline disabled:text-slate-300 disabled:no-underline"
+                          >
+                            去开拍 →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <RuleTemplatesTab templates={templates} />
+            </div>
+          )}
+
+          {tab === 'history' && (
+            <HistoryRecordsTab
+              auctions={auctions}
+              products={products}
+              orders={orders}
+              onInspectBids={(id) => setInspectAuctionId(id)}
+            />
+          )}
+        </main>
+      </div>
+
+      <LaunchAuctionDrawer
+        product={launchTarget?.product ?? null}
+        initialRule={launchTarget?.rule}
+        templates={templates}
+        onClose={() => setLaunchTarget(null)}
+        onLaunch={async (productId, rule) => {
+          await launchAuction({ productId, rule })
+        }}
+      />
+
+      <ProductFormModal
+        open={productModalOpen}
+        onClose={() => setProductModalOpen(false)}
+        onSubmit={async (input) => {
+          await createProduct(input)
+        }}
+      />
+
+      <BidHistoryModal
+        auction={inspectAuction}
+        product={inspectProduct}
+        bids={inspectBids}
+        order={inspectOrder}
+        nowMs={now}
+        onClose={() => setInspectAuctionId(null)}
+        onForceEnd={async (id) => {
+          await forceEndAuction(id)
+        }}
+      />
+    </div>
+  )
+}
