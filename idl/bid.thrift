@@ -1,0 +1,34 @@
+namespace go bytebid.bid
+
+include "auction.thrift"
+include "order.thrift"
+
+struct BidRecord {
+    1: required string id
+    2: required string auctionId
+    3: required string userId
+    4: required string userName
+    5: required i64 amount
+    6: required bool isBuyout
+    7: required bool triggeredExtend
+    8: required i64 createdAt
+}
+
+struct PlaceBidReq {
+    1: required string auction_id (api.path="auction_id")
+    2: optional string idempotency_key (api.header="Idempotency-Key")
+    3: required string userId (api.body="userId")
+    4: required string userName (api.body="userName")
+    5: required i64 amount (api.body="amount")
+    6: required string requestId (api.body="requestId")
+}
+
+struct PlaceBidResp {
+    1: required bool accepted
+    2: optional string reason
+    3: optional BidRecord bid
+    4: optional auction.AuctionSession auction
+    5: optional order.OrderItem order
+    6: optional string outbidUserId
+    7: optional i64 outbidAmount
+}
