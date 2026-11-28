@@ -93,7 +93,7 @@ export function PhonePreview({ auction, product, feed, nowMs }: PhonePreviewProp
             className="mt-2.5 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 py-2 text-xs font-medium text-[#1664FF] hover:bg-blue-100 transition-colors"
           >
             <Users className="h-3.5 w-3.5 shrink-0" />
-            模拟直播间买家出价
+            预演一次出价
           </button>
         )}
       </div>

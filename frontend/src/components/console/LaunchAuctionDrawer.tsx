@@ -301,7 +301,7 @@ export function LaunchAuctionDrawer({
           {/* Anti-sniping Extend */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              防狙击延时时间（末段出价自动顺延）
+              结拍延时（末段出价自动顺延）
             </label>
             <div className="grid grid-cols-4 gap-2">
               {EXTENDS.map((ex) => (

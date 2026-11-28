@@ -68,7 +68,7 @@ export function BidHistoryModal({
           {order && (
             <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs">
               <div>
-                <span className="font-semibold text-emerald-900">唯一成交订单：</span>
+                <span className="font-semibold text-emerald-900">成交订单：</span>
                 <span className="text-emerald-800">
                   {maskUserName(order.winnerName)} · {formatYuan(order.finalPrice)}
                 </span>
@@ -140,7 +140,7 @@ export function BidHistoryModal({
                   <div className="font-semibold text-slate-800">强制结束竞拍</div>
                   <div className="mt-0.5 text-[11px] text-slate-500">
                     {eligibility.allowed
-                      ? '已满足官方强制结拍条件（延时>0、无封顶且已满 2 倍时长）'
+                      ? '已满足强制结拍条件（已开启延时、未设封顶价且持续满 2 倍时长）'
                       : eligibility.reason}
                   </div>
                 </div>

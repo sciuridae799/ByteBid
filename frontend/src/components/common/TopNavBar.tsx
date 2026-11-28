@@ -12,7 +12,6 @@ import {
   RotateCcw,
   LogIn,
   LogOut,
-  Users,
   ShieldCheck,
 } from 'lucide-react'
 import { useSessionStore } from '@/stores/useSessionStore'
@@ -114,25 +113,10 @@ export function TopNavBar() {
             {isLive ? '切中控台' : '切直播间'}
           </Link>
 
-          <a
-            href={isLive ? '/live' : '/live'}
-            target="_blank"
-            rel="noreferrer"
-            title="新开独立标签页登录另一买家账号，体验多人同时竞拍"
-            className={`hidden xl:inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              isLive
-                ? 'border border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <Users className="h-3.5 w-3.5 shrink-0" />
-            新开标签页互抢
-          </a>
-
           <button
             type="button"
             onClick={simulateReconnect}
-            title="点击可模拟断线重连与状态恢复"
+            title="点击刷新实时连接状态"
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
               wsState === 'connected'
                 ? isLive
@@ -155,11 +139,11 @@ export function TopNavBar() {
             <button
               type="button"
               onClick={() => void resetDemo()}
-              title="重置演示拍品与场次数据"
+              title="恢复默认拍品与场次数据"
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden xl:inline">重置演示</span>
+              <span className="hidden xl:inline">重置场次</span>
             </button>
           )}
 
@@ -204,16 +188,16 @@ export function TopNavBar() {
                         <span className="text-xs font-bold text-slate-900">{currentUser.name}</span>
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                           <ShieldCheck className="h-3 w-3" />
-                          JWT 已认证
+                          已登录
                         </span>
                       </div>
                       <div className="mt-0.5 text-[11px] text-slate-500">
-                        @{currentUser.username} · 角色：{currentUser.role}
+                        @{currentUser.username} · {currentUser.role === 'MERCHANT' ? '商家主播' : '买家'}
                       </div>
                     </div>
 
                     <div className="px-2 py-1 text-[11px] font-semibold text-slate-400">
-                      一键切换体验账号（独立标签登录态）
+                      切换其他账号
                     </div>
                     <div className="max-h-52 overflow-y-auto space-y-1">
                       {demoAccounts.map((u) => (

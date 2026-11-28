@@ -119,11 +119,11 @@ export function ConsolePage() {
             {currentUser ? <ShieldAlert className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-lg font-bold text-slate-900">抖店商家中控台 · 权限校验</h1>
+            <h1 className="text-lg font-bold text-slate-900">登录商家中控台</h1>
             <p className="text-xs leading-relaxed text-slate-500">
               {currentUser
-                ? `当前登录账号「${currentUser.name}」为买家角色（BUYER），无权访问中控台或调用开拍/强拍接口（后端同步拦截 403）。`
-                : '中控台涉及商品发布、开拍、强拍与 Bot 压测控制，需使用商家账号（MERCHANT）登录后进入。'}
+                ? `当前账号「${currentUser.name}」为买家身份，暂无法管理直播间商品与开拍，请切换商家账号后进入。`
+                : '请使用商家或主播账号登录，即可上架拍品、配置规则并实时控场开拍。'}
             </p>
           </div>
           <div className="flex flex-col gap-2 pt-1">
@@ -139,11 +139,11 @@ export function ConsolePage() {
               }}
               className="w-full rounded-xl bg-[#1664FF] py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors"
             >
-              一键以「ByteBid 主播中控」身份登录
+              进入「ByteBid 主播中控」工作台
             </button>
             <button
               type="button"
-              onClick={() => openAuthModal({ preferRole: 'MERCHANT', hint: '请登录商家中控账号（anchor / 123456）' })}
+              onClick={() => openAuthModal({ preferRole: 'MERCHANT', hint: '请使用商家账号登录中控台' })}
               className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               使用其他账号登录 / 注册商家号
@@ -297,7 +297,7 @@ export function ConsolePage() {
                       {bids.length}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      防狙击延时 {totalExtends} 次
+                      触发延时 {totalExtends} 次
                     </span>
                   </div>
                 </div>
@@ -345,7 +345,7 @@ export function ConsolePage() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                      <span>多买家模拟抢拍器（Bot 陪拍）</span>
+                      <span>开拍预演助手</span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           botStatus.running
@@ -359,7 +359,7 @@ export function ConsolePage() {
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500 truncate">
-                      后端调度 5 个虚拟买家走真实 Redis Lua 原子引擎交替加价，可同步在新窗口打开买家直播间实测互抢与防狙击延时。
+                      开播前模拟多组买家交替出价，方便主播彩排叫价节奏与结拍延时流程。
                     </p>
                   </div>
                 </div>
@@ -394,18 +394,18 @@ export function ConsolePage() {
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-rose-500 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-600"
                     >
                       <Square className="h-3.5 w-3.5 shrink-0" />
-                      停止模拟
+                      停止预演
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={!liveAuction}
                       onClick={() => void startBot(botIntervalMs, 25)}
-                      title={liveAuction ? '启动多买家交替加价' : '请先开启一场竞拍'}
+                      title={liveAuction ? '开启竞拍出价预演' : '请先开启一场竞拍'}
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Play className="h-3.5 w-3.5 shrink-0" />
-                      启动模拟抢拍
+                      开始预演
                     </button>
                   )}
                 </div>

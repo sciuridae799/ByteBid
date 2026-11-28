@@ -121,7 +121,7 @@ export function RuleTemplatesTab({ templates }: { templates: RuleTemplate[] }) {
               </div>
             )}
             <div>
-              <label className="mb-1 block text-slate-500">防狙击延时</label>
+              <label className="mb-1 block text-slate-500">结拍延时</label>
               <select
                 value={extendSec}
                 onChange={(e) => setExtendSec(Number(e.target.value) as ExtendSec)}

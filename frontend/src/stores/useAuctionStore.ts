@@ -268,7 +268,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
       await auctionApi.payOrder(orderId, address)
       await get().refresh()
       set({ winOrderModal: null })
-      get().showToast('success', '模拟支付成功，商家已收到履约通知')
+      get().showToast('success', '支付成功，商家将尽快为您安排发货')
     } catch (err) {
       handleApiErr(err, get().showToast, '支付失败', 'BUYER')
     }
@@ -303,7 +303,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         winOrderModal: null,
         botStatus: { running: false, intervalMs: 1200, maxBids: 25, placedCount: 0 },
       })
-      get().showToast('info', '演示数据已重置')
+      get().showToast('info', '已恢复默认场次数据')
     } catch (err) {
       handleApiErr(err, get().showToast, '重置失败', 'MERCHANT')
     }
@@ -324,9 +324,9 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
     try {
       const botStatus = await botApi.start(intervalMs, maxBids)
       set({ botStatus })
-      get().showToast('success', '已开启多买家模拟抢拍（Bot）')
+      get().showToast('success', '已开启竞拍预演')
     } catch (err) {
-      handleApiErr(err, get().showToast, '启动模拟抢拍失败', 'MERCHANT')
+      handleApiErr(err, get().showToast, '开启预演失败', 'MERCHANT')
     }
   },
 
@@ -334,9 +334,9 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
     try {
       const botStatus = await botApi.stop()
       set({ botStatus })
-      get().showToast('info', '已停止模拟抢拍')
+      get().showToast('info', '已停止竞拍预演')
     } catch (err) {
-      handleApiErr(err, get().showToast, '停止模拟抢拍失败', 'MERCHANT')
+      handleApiErr(err, get().showToast, '停止预演失败', 'MERCHANT')
     }
   },
 

@@ -41,7 +41,7 @@ export function WinModal() {
             <Gavel className="h-7 w-7 text-amber-100" />
           </div>
           <h2 className="text-xl font-extrabold tracking-tight">恭喜竞拍成功！</h2>
-          <p className="mt-1 text-xs text-white/90">已为您生成唯一成交订单，请及时确认收货地址并支付</p>
+          <p className="mt-1 text-xs text-white/90">已为您锁定中拍商品，请及时确认收货地址并完成支付</p>
         </div>
 
         <div className="p-6 space-y-4">
@@ -88,7 +88,7 @@ export function WinModal() {
               className="flex-[1.6] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FE2C55] to-orange-500 py-3 text-xs font-bold text-white shadow-lg shadow-rose-500/25 hover:brightness-110"
             >
               <CheckCircle2 className="h-4 w-4" />
-              {paying ? '支付处理中...' : '确认地址并模拟支付'}
+              {paying ? '支付处理中...' : '确认地址并立即支付'}
             </button>
           </div>
         </div>

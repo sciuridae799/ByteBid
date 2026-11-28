@@ -81,7 +81,7 @@ export function OrdersPanel({ orders, nowMs }: OrdersPanelProps) {
               ) : (
                 <span className="inline-flex items-center gap-1 text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  模拟支付完成
+                  已完成支付
                 </span>
               )}
             </div>

@@ -45,7 +45,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
   if (!auction || !product) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center text-sm text-white/50">
-        当前直播间暂无进行中的竞拍，请前往「商家中控台」选择商品开拍。
+        主播暂未开启本轮竞拍，可先在「拍品预展」查看即将上拍的好物。
       </div>
     )
   }
@@ -109,7 +109,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
       {showExtendFlash && (
         <div className="animate-slide-up flex items-center gap-2 rounded-xl border border-orange-400/35 bg-gradient-to-r from-orange-500/20 to-rose-500/20 px-3.5 py-2 text-xs font-medium text-orange-200">
           <Sparkles className="h-4 w-4 text-orange-400 shrink-0" />
-          末段有人出价，已自动触发防狙击延时 +{auction.rule.extendSec}s！
+          结拍前有新出价，本场已自动顺延 +{auction.rule.extendSec} 秒！
         </div>
       )}
 
