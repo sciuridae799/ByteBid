@@ -1,0 +1,53 @@
+{
+  "uid": "bytebid-infra",
+  "title": "ByteBid 双机资源与 MySQL / Redis 中间件大盘",
+  "tags": ["bytebid", "infra", "mysql", "redis"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "双机 CPU 使用率 (%)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100)", "legendFormat": "{{instance}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "双机内存使用率 (%)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100", "legendFormat": "{{instance}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "MySQL 吞吐 (QPS) & 活跃连接数",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "rate(mysql_global_status_queries[1m])", "legendFormat": "MySQL QPS", "refId": "A" },
+        { "expr": "mysql_global_status_threads_connected", "legendFormat": "Connected Threads", "refId": "B" }
+      ]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Redis 每秒指令数 (OPS) & 内存占用 (MB)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "Redis OPS", "refId": "A" },
+        { "expr": "redis_memory_used_bytes / 1048576", "legendFormat": "Memory MB", "refId": "B" }
+      ]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "双机公网网卡吞吐 (kB/s)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "rate(node_network_transmit_bytes_total{device=~\"eth0|ens.*\"}[1m]) / 1024", "legendFormat": "{{instance}} TX kB/s", "refId": "A" },
+        { "expr": "rate(node_network_receive_bytes_total{device=~\"eth0|ens.*\"}[1m]) / 1024", "legendFormat": "{{instance}} RX kB/s", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "KBs" } }
+    }
+  ]
+}

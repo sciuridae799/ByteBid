@@ -5,11 +5,11 @@ import {
   Gavel,
   Radio,
   LayoutDashboard,
+  FlaskConical,
   Wifi,
   WifiOff,
   ExternalLink,
   ChevronDown,
-  RotateCcw,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -20,10 +20,11 @@ import { useAuctionStore } from '@/stores/useAuctionStore'
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
+  const isLab = pathname.startsWith('/lab')
+  const isDark = isLive || isLab
+
   const { currentUser, demoAccounts, openAuthModal, quickLogin, logout } = useSessionStore()
   const wsState = useAuctionStore((s) => s.wsState)
-  const simulateReconnect = useAuctionStore((s) => s.simulateReconnect)
-  const resetDemo = useAuctionStore((s) => s.resetDemo)
   const showToast = useAuctionStore((s) => s.showToast)
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -42,20 +43,24 @@ export function TopNavBar() {
   return (
     <header
       className={`sticky top-0 z-40 h-14 border-b backdrop-blur-md transition-colors ${
-        isLive
-          ? 'border-white/10 bg-[#0d0f15]/95 text-white'
-          : 'border-slate-200 bg-white/95 text-slate-900'
+        isLab
+          ? 'border-slate-800 bg-[#080c14]/95 text-white'
+          : isLive
+            ? 'border-white/10 bg-[#0d0f15]/95 text-white'
+            : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
       <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 px-4 sm:px-6">
-        {/* Left: Brand & Dual-End Route Switcher */}
+        {/* Left: Brand & 3-Platform Switcher */}
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <Link to="/live" className="flex shrink-0 items-center gap-2.5 group">
             <div
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold shadow-sm transition-transform group-hover:scale-105 ${
-                isLive
-                  ? 'bg-gradient-to-br from-[#FE2C55] to-orange-500 text-white'
-                  : 'bg-[#1664FF] text-white'
+                isLab
+                  ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white'
+                  : isLive
+                    ? 'bg-gradient-to-br from-[#FE2C55] to-orange-500 text-white'
+                    : 'bg-[#1664FF] text-white'
               }`}
             >
               <Gavel className="h-4 w-4" />
@@ -64,17 +69,21 @@ export function TopNavBar() {
               <span>ByteBid</span>
               <span
                 className={`hidden md:inline rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                  isLive ? 'bg-white/10 text-white/75' : 'bg-blue-50 text-[#1664FF]'
+                  isLab
+                    ? 'bg-emerald-500/15 text-emerald-300'
+                    : isLive
+                      ? 'bg-white/10 text-white/75'
+                      : 'bg-blue-50 text-[#1664FF]'
                 }`}
               >
-                {isLive ? '直播竞拍' : '抖店中控台'}
+                {isLab ? '压测测试台' : isLive ? '直播竞拍' : '抖店中控台'}
               </span>
             </div>
           </Link>
 
           <nav
             className={`hidden sm:flex shrink-0 items-center rounded-lg p-1 text-xs font-medium ${
-              isLive ? 'bg-white/5 border border-white/10' : 'bg-slate-100'
+              isDark ? 'bg-white/5 border border-white/10' : 'bg-slate-100'
             }`}
           >
             <Link
@@ -82,7 +91,9 @@ export function TopNavBar() {
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
                 isLive
                   ? 'bg-[#FE2C55] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : isDark
+                    ? 'text-white/70 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Radio className="h-3.5 w-3.5 shrink-0" />
@@ -91,37 +102,61 @@ export function TopNavBar() {
             <Link
               to="/console"
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
-                !isLive
+                !isLive && !isLab
                   ? 'bg-[#1664FF] text-white shadow-sm'
-                  : 'text-white/70 hover:text-white'
+                  : isDark
+                    ? 'text-white/70 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
               商家中控台
             </Link>
+            <Link
+              to="/lab"
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
+                isLab
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : isDark
+                    ? 'text-white/70 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+              压测测试台
+            </Link>
           </nav>
         </div>
 
-        {/* Right: Multi-tab Shortcut, WS Status, Auth User Menu */}
+        {/* Right: Mobile Switcher, WS Status, Auth User Menu */}
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            to={isLive ? '/console' : '/live'}
-            className={`sm:hidden whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-              isLive ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            {isLive ? '切中控台' : '切直播间'}
-          </Link>
+          <div className="flex sm:hidden items-center gap-1 text-[11px] font-medium">
+            <Link
+              to="/live"
+              className={`rounded-md px-2 py-1 ${isLive ? 'bg-[#FE2C55] text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
+            >
+              买家
+            </Link>
+            <Link
+              to="/console"
+              className={`rounded-md px-2 py-1 ${!isLive && !isLab ? 'bg-[#1664FF] text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
+            >
+              商家
+            </Link>
+            <Link
+              to="/lab"
+              className={`rounded-md px-2 py-1 ${isLab ? 'bg-emerald-600 text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
+            >
+              测试台
+            </Link>
+          </div>
 
-          <button
-            type="button"
-            onClick={simulateReconnect}
-            title="点击刷新实时连接状态"
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+          <span
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
               wsState === 'connected'
-                ? isLive
-                  ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                ? isDark
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-emerald-50 text-emerald-700'
                 : 'bg-amber-500/20 text-amber-400 animate-pulse'
             }`}
           >
@@ -133,28 +168,15 @@ export function TopNavBar() {
             <span className="hidden xl:inline">
               {wsState === 'connected' ? '实时同步中' : '重连中...'}
             </span>
-          </button>
+          </span>
 
-          {!isLive && currentUser?.role === 'MERCHANT' && (
-            <button
-              type="button"
-              onClick={() => void resetDemo()}
-              title="恢复默认拍品与场次数据"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden xl:inline">重置场次</span>
-            </button>
-          )}
-
-          {/* Auth User Pill or Login Button */}
           {currentUser ? (
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
                 className={`flex items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1.5 pr-2.5 text-xs font-medium transition-colors ${
-                  isLive
+                  isDark
                     ? 'border-white/15 bg-white/5 text-white hover:bg-white/10'
                     : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
                 }`}
@@ -169,7 +191,7 @@ export function TopNavBar() {
                   className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                     currentUser.role === 'MERCHANT'
                       ? 'bg-blue-500/20 text-blue-400'
-                      : isLive
+                      : isDark
                         ? 'bg-[#FE2C55]/25 text-rose-300'
                         : 'bg-rose-50 text-rose-600'
                   }`}
@@ -260,9 +282,11 @@ export function TopNavBar() {
               type="button"
               onClick={() => openAuthModal({ preferRole: isLive ? 'BUYER' : 'MERCHANT' })}
               className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
-                isLive
-                  ? 'bg-[#FE2C55] text-white hover:bg-[#e8244b]'
-                  : 'bg-[#1664FF] text-white hover:bg-blue-700'
+                isLab
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : isLive
+                    ? 'bg-[#FE2C55] text-white hover:bg-[#e8244b]'
+                    : 'bg-[#1664FF] text-white hover:bg-blue-700'
               }`}
             >
               <LogIn className="h-3.5 w-3.5 shrink-0" />

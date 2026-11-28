@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Radio,
   Package,
@@ -14,8 +14,6 @@ import {
   TrendingUp,
   Clock,
   ExternalLink,
-  Bot,
-  Square,
   Lock,
   ShieldAlert,
 } from 'lucide-react'
@@ -55,22 +53,11 @@ export function ConsolePage() {
     launchAuction,
     forceEndAuction,
     toggleExplain,
-    botStatus,
-    refreshBotStatus,
-    startBot,
-    stopBot,
     showToast,
   } = useAuctionStore()
   const { currentUser, openAuthModal, quickLogin } = useSessionStore()
-  const [botIntervalMs, setBotIntervalMs] = useState(1200)
 
   const isMerchant = currentUser?.role === 'MERCHANT'
-
-  useEffect(() => {
-    if (isMerchant) {
-      void refreshBotStatus()
-    }
-  }, [isMerchant, refreshBotStatus])
 
   const now = useNow(250)
   const [tab, setTab] = useState<ConsoleTab>('live_console')
@@ -333,83 +320,6 @@ export function ConsolePage() {
                 </div>
               </div>
 
-              {/* Multi-Buyer Bot Concurrent Bidding Simulator Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                      botStatus.running ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'
-                    }`}
-                  >
-                    <Bot className={`h-5 w-5 ${botStatus.running ? 'animate-bounce' : ''}`} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                      <span>开拍预演助手</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          botStatus.running
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {botStatus.running
-                          ? `运行中 · 已出价 ${botStatus.placedCount}/${botStatus.maxBids}`
-                          : '未启动'}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500 truncate">
-                      开播前模拟多组买家交替出价，方便主播彩排叫价节奏与结拍延时流程。
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
-                    {[
-                      { label: '慢 2.2s', ms: 2200 },
-                      { label: '中 1.2s', ms: 1200 },
-                      { label: '快 0.6s', ms: 600 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.ms}
-                        type="button"
-                        disabled={botStatus.running}
-                        onClick={() => setBotIntervalMs(opt.ms)}
-                        className={`rounded-md px-2 py-1 whitespace-nowrap transition-colors disabled:opacity-50 ${
-                          botIntervalMs === opt.ms
-                            ? 'bg-white text-slate-900 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {botStatus.running ? (
-                    <button
-                      type="button"
-                      onClick={() => void stopBot()}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-rose-500 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-600"
-                    >
-                      <Square className="h-3.5 w-3.5 shrink-0" />
-                      停止预演
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!liveAuction}
-                      onClick={() => void startBot(botIntervalMs, 25)}
-                      title={liveAuction ? '开启竞拍出价预演' : '请先开启一场竞拍'}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <Play className="h-3.5 w-3.5 shrink-0" />
-                      开始预演
-                    </button>
-                  )}
-                </div>
-              </div>
 
               {/* Split Layout: Compact 264px PhonePreview + Generous Zero-Wrap Table */}
               <div className="grid grid-cols-1 xl:grid-cols-[264px_1fr] gap-4 items-start">

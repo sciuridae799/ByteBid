@@ -1,0 +1,94 @@
+package lab
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"time"
+
+	apipb "bytebid/backend/biz/model/bytebid/api"
+	"bytebid/backend/biz/service"
+
+	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/app/server"
+	"github.com/cloudwego/hertz/pkg/common/utils"
+	"github.com/cloudwego/hertz/pkg/protocol/consts"
+)
+
+const loadgenBaseURL = "http://10.10.0.2:9095"
+
+var proxyClient = &http.Client{Timeout: 8 * time.Second}
+
+func RegisterRoutes(h *server.Hertz, svc *service.AuctionService) {
+	g := h.Group("/api/v1/lab")
+
+	// Cross-node k6 LoadGen & Prometheus aggregator via WireGuard
+	g.GET("/status", func(ctx context.Context, c *app.RequestContext) {
+		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/status")
+	})
+	g.POST("/run", func(ctx context.Context, c *app.RequestContext) {
+		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/run")
+	})
+	g.POST("/stop", func(ctx context.Context, c *app.RequestContext) {
+		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/stop")
+	})
+	g.GET("/metrics", func(ctx context.Context, c *app.RequestContext) {
+		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/metrics-summary")
+	})
+
+	// Open sandbox controls for /lab (Bot & Demo Reset)
+	g.GET("/bot/status", func(ctx context.Context, c *app.RequestContext) {
+		c.JSON(consts.StatusOK, svc.GetBotStatus())
+	})
+	g.POST("/bot/start", func(ctx context.Context, c *app.RequestContext) {
+		var req apipb.StartBotReq
+		_ = c.BindAndValidate(&req)
+		resp, err := svc.StartBot(ctx, &req)
+		if err != nil {
+			c.JSON(consts.StatusBadRequest, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, resp)
+	})
+	g.POST("/bot/stop", func(ctx context.Context, c *app.RequestContext) {
+		c.JSON(consts.StatusOK, svc.StopBot())
+	})
+	g.POST("/demo/reset", func(ctx context.Context, c *app.RequestContext) {
+		snap, err := svc.ResetDemo(ctx)
+		if err != nil {
+			c.JSON(consts.StatusInternalServerError, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, snap)
+	})
+}
+
+func proxyRequest(ctx context.Context, c *app.RequestContext, method, targetURL string) {
+	var bodyReader io.Reader
+	if method == http.MethodPost {
+		bodyReader = bytes.NewReader(c.Request.Body())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
+	if err != nil {
+		c.JSON(consts.StatusInternalServerError, utils.H{"error": err.Error()})
+		return
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := proxyClient.Do(req)
+	if err != nil {
+		c.JSON(consts.StatusBadGateway, utils.H{"error": "无法连接观测压测节点(10.10.0.2:9095): " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		c.JSON(consts.StatusBadGateway, utils.H{"error": err.Error()})
+		return
+	}
+	c.Data(resp.StatusCode, "application/json; charset=utf-8", raw)
+}

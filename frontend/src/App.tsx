@@ -6,6 +6,7 @@ import { AuthModal } from '@/components/common/AuthModal'
 import { WinModal } from '@/components/live/WinModal'
 import { LiveRoomPage } from '@/pages/LiveRoomPage'
 import { ConsolePage } from '@/pages/ConsolePage'
+import { LabPage } from '@/pages/LabPage'
 import { useAuctionStore } from '@/stores/useAuctionStore'
 import { useSessionStore } from '@/stores/useSessionStore'
 
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/live" replace />} />
             <Route path="/live" element={<LiveRoomPage />} />
             <Route path="/console" element={<ConsolePage />} />
+            <Route path="/lab" element={<LabPage />} />
             <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
         </div>

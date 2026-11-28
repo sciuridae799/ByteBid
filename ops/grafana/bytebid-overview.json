@@ -1,0 +1,93 @@
+{
+  "uid": "bytebid-overview",
+  "title": "ByteBid 业务高并发与压测全景大盘",
+  "tags": ["bytebid", "auction", "k6"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "HTTP 实时 QPS",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(bytebid_http_requests_total[1m]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 1 } }
+    },
+    {
+      "id": 2, "type": "stat", "title": "HTTP P95 延迟",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(bytebid_http_request_duration_seconds_bucket[1m])) by (le)) * 1000", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 1 } }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Redis Lua 原子竞价 P99",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "histogram_quantile(0.99, sum(rate(bytebid_bid_lua_duration_seconds_bucket[2m])) by (le)) * 1000", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 2 } }
+    },
+    {
+      "id": 4, "type": "stat", "title": "WebSocket 在线连接",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "bytebid_ws_active_connections", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short" } }
+    },
+    {
+      "id": 5, "type": "stat", "title": "Bid Stream 积压",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "bytebid_bid_stream_pending", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short" } }
+    },
+    {
+      "id": 6, "type": "stat", "title": "监控采集健康",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(up)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "API 请求吞吐 (按路径 QPS)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (path) (rate(bytebid_http_requests_total[1m]))", "legendFormat": "{{path}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "服务端延迟 P50 / P95 / P99 (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(bytebid_http_request_duration_seconds_bucket[1m])) by (le)) * 1000", "legendFormat": "P50", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum(rate(bytebid_http_request_duration_seconds_bucket[1m])) by (le)) * 1000", "legendFormat": "P95", "refId": "B" },
+        { "expr": "histogram_quantile(0.99, sum(rate(bytebid_http_request_duration_seconds_bucket[1m])) by (le)) * 1000", "legendFormat": "P99", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" } }
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "竞价结果分布 (Accepted / Buyout / Rejected)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (result) (rate(bytebid_bid_total[1m]))", "legendFormat": "{{result}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "ops" } }
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "k6 独立压测 QPS 与虚拟并发 VU",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(k6_http_reqs_total[30s]))", "legendFormat": "k6 RPS", "refId": "A" },
+        { "expr": "max(k6_vus)", "legendFormat": "Active VUs", "refId": "B" }
+      ]
+    },
+    {
+      "id": 11, "type": "logs", "title": "Loki 实时业务与网关日志流 (bytebid-app)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [{ "expr": "{instance=\"bytebid-app\"}", "refId": "A" }]
+    }
+  ]
+}

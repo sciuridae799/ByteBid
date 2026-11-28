@@ -1,8 +1,7 @@
-import { Eye, Radio, Sparkles, Users } from 'lucide-react'
+import { Eye, Radio, Sparkles } from 'lucide-react'
 import type { AuctionSession, LiveFeedEvent, Product } from '@/types/auction'
 import { ProductArtwork } from '@/components/common/ProductArtwork'
 import { ExplainCard } from '@/components/live/ExplainCard'
-import { useAuctionStore } from '@/stores/useAuctionStore'
 
 interface PhonePreviewProps {
   auction: AuctionSession | null
@@ -12,13 +11,6 @@ interface PhonePreviewProps {
 }
 
 export function PhonePreview({ auction, product, feed, nowMs }: PhonePreviewProps) {
-  const startBot = useAuctionStore((s) => s.startBot)
-
-  const handleSimulateBid = async () => {
-    if (!auction || auction.status !== 'LIVE') return
-    await startBot(800, 1)
-  }
-
   return (
     <div className="flex flex-col items-center">
       <div className="relative w-[264px] overflow-hidden rounded-[32px] border-[6px] border-slate-900 bg-[#0f1117] shadow-lg">
@@ -51,7 +43,7 @@ export function PhonePreview({ auction, product, feed, nowMs }: PhonePreviewProp
             </span>
           </div>
 
-          {/* Bottom HUD cleanly below upper-middle product safe zone */}
+          {/* Bottom HUD */}
           <div className="absolute inset-x-2.5 bottom-2.5 z-20 flex flex-col gap-1.5">
             {feed.slice(0, 1).map((ev) => (
               <div
@@ -86,16 +78,6 @@ export function PhonePreview({ auction, product, feed, nowMs }: PhonePreviewProp
           <span className="font-medium text-slate-700">买家端实时镜像</span>
           <span className="text-[11px] text-emerald-600 font-semibold">● 同步在线</span>
         </div>
-        {auction?.status === 'LIVE' && (
-          <button
-            type="button"
-            onClick={() => void handleSimulateBid()}
-            className="mt-2.5 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 py-2 text-xs font-medium text-[#1664FF] hover:bg-blue-100 transition-colors"
-          >
-            <Users className="h-3.5 w-3.5 shrink-0" />
-            预演一次出价
-          </button>
-        )}
       </div>
     </div>
   )
