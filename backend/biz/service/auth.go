@@ -263,7 +263,7 @@ func (s *AuctionService) CleanupLoadTestAccounts(ctx context.Context) (*CleanupL
 	if err != nil {
 		return nil, err
 	}
-	s.broadcastSnapshot(ctx)
+	s.publishDomainEvent("DEMO_RESET")
 	slog.Info("loadtest accounts cleaned up", "users", u, "bids", b, "orders", o)
 	return &CleanupLoadTestResult{
 		DeletedUsers:  u,

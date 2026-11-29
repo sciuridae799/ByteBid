@@ -259,3 +259,109 @@ func (r *Repo) TruncateAndSeed(
 		return nil
 	})
 }
+
+
+func (r *Repo) ListProductsFiltered(ctx context.Context, q, category string) ([]ProductRow, error) {
+	var rows []ProductRow
+	tx := r.db.WithContext(ctx).Model(&ProductRow{})
+	if category != "" && category != "全部" {
+		tx = tx.Where("category = ?", category)
+	}
+	if q != "" {
+		like := "%" + q + "%"
+		tx = tx.Where("title LIKE ? OR subtitle LIKE ? OR origin LIKE ? OR spec LIKE ?", like, like, like, like)
+	}
+	err := tx.Order("created_at DESC").Find(&rows).Error
+	return rows, err
+}
+
+func (r *Repo) UpdateProduct(ctx context.Context, row *ProductRow) error {
+	return r.db.WithContext(ctx).Model(&ProductRow{}).Where("id = ?", row.ID).Updates(map[string]any{
+		"title":             row.Title,
+		"subtitle":          row.Subtitle,
+		"category":          row.Category,
+		"origin":            row.Origin,
+		"spec":              row.Spec,
+		"motif":             row.Motif,
+		"gradient":          row.Gradient,
+		"accent":            row.Accent,
+		"badge":             row.Badge,
+		"image_url":         row.ImageURL,
+		"service_tags_json": row.ServiceTagsJSON,
+	}).Error
+}
+
+func (r *Repo) DeleteProductSafe(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var liveCnt int64
+		if err := tx.Model(&AuctionRow{}).Where("product_id = ? AND status = ?", id, "LIVE").Count(&liveCnt).Error; err != nil {
+			return err
+		}
+		if liveCnt > 0 {
+			return errors.New("该商品正在直播竞拍中，无法删除")
+		}
+		var orderCnt int64
+		if err := tx.Model(&OrderRow{}).Where("product_id = ?", id).Count(&orderCnt).Error; err != nil {
+			return err
+		}
+		if orderCnt > 0 {
+			return errors.New("该商品已有关联成交订单，为保障账务记录不可删除")
+		}
+		if err := tx.Where("product_id = ?", id).Delete(&AuctionRow{}).Error; err != nil {
+			return err
+		}
+		res := tx.Where("id = ?", id).Delete(&ProductRow{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errno.ErrNotFound
+		}
+		return nil
+	})
+}
+
+func (r *Repo) GetTemplate(ctx context.Context, id string) (*RuleTemplateRow, error) {
+	var row RuleTemplateRow
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errno.ErrNotFound
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *Repo) UpdateTemplate(ctx context.Context, row *RuleTemplateRow) error {
+	res := r.db.WithContext(ctx).Model(&RuleTemplateRow{}).Where("id = ?", row.ID).Updates(map[string]any{
+		"name":            row.Name,
+		"description":     row.Description,
+		"start_price":     row.StartPrice,
+		"increment_mode":  row.IncrementMode,
+		"fixed_increment": row.FixedIncrement,
+		"buyout_price":    row.BuyoutPrice,
+		"duration_sec":    row.DurationSec,
+		"extend_sec":      row.ExtendSec,
+		"pay_window_sec":  row.PayWindowSec,
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errno.ErrNotFound
+	}
+	return nil
+}
+
+func (r *Repo) ListBids(ctx context.Context, auctionID string, limit int) ([]BidRecordRow, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 120
+	}
+	var rows []BidRecordRow
+	tx := r.db.WithContext(ctx).Model(&BidRecordRow{})
+	if auctionID != "" {
+		tx = tx.Where("auction_id = ?", auctionID)
+	}
+	err := tx.Order("created_at DESC").Limit(limit).Find(&rows).Error
+	return rows, err
+}

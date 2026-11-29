@@ -9,7 +9,14 @@ import type {
   Product,
   WsConnectionState,
 } from '@/types/auction'
-import { ApiError, auctionApi, botApi, normalizeOrder, normalizeSnapshot } from '@/api/client'
+import {
+  ApiError,
+  auctionApi,
+  botApi,
+  normalizeAuction,
+  normalizeOrder,
+  normalizeSnapshot,
+} from '@/api/client'
 import { createAuctionSocket } from '@/ws/socket'
 import { makeId } from '@/utils/format'
 import { useSessionStore } from '@/stores/useSessionStore'
@@ -38,15 +45,25 @@ interface AuctionStoreState extends AuctionSnapshot {
 
   init: () => Promise<() => void>
   refresh: () => Promise<void>
+  refreshProductsAndAuctions: () => Promise<void>
+  refreshTemplates: () => Promise<void>
+  refreshAuctionsAndOrders: () => Promise<void>
+  refreshFeed: () => Promise<void>
   tickSettle: () => Promise<void>
+
   createProduct: (input: CreateProductInput) => Promise<Product>
+  updateProduct: (productId: string, input: CreateProductInput) => Promise<Product>
+  deleteProduct: (productId: string) => Promise<void>
+
+  saveRuleTemplate: (name: string, description: string, rule: AuctionRule) => Promise<void>
+  updateRuleTemplate: (templateId: string, name: string, description: string, rule: AuctionRule) => Promise<void>
+  deleteRuleTemplate: (templateId: string) => Promise<void>
+
   launchAuction: (input: LaunchAuctionInput) => Promise<void>
   placeBid: (auctionId: string, amount: number) => Promise<boolean>
   forceEndAuction: (auctionId: string) => Promise<void>
   toggleExplain: (auctionId: string) => Promise<void>
   payOrder: (orderId: string, address?: string) => Promise<void>
-  saveRuleTemplate: (name: string, description: string, rule: AuctionRule) => Promise<void>
-  deleteRuleTemplate: (templateId: string) => Promise<void>
   resetDemo: () => Promise<void>
   refreshBotStatus: () => Promise<void>
   startBot: (intervalMs?: number, maxBids?: number) => Promise<void>
@@ -108,9 +125,47 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
     }, 3200)
   },
 
+  refresh: async () => {
+    const [products, auctions, bids, orders, templates, feed] = await Promise.all([
+      auctionApi.listProducts(),
+      auctionApi.listAuctions(),
+      auctionApi.listBids(undefined, 120),
+      auctionApi.listOrders(),
+      auctionApi.listRuleTemplates(),
+      auctionApi.listFeed(),
+    ])
+    set({ products, auctions, bids, orders, templates, feed, initialized: true })
+  },
+
+  refreshProductsAndAuctions: async () => {
+    const [products, auctions] = await Promise.all([
+      auctionApi.listProducts(),
+      auctionApi.listAuctions(),
+    ])
+    set({ products, auctions })
+  },
+
+  refreshTemplates: async () => {
+    const templates = await auctionApi.listRuleTemplates()
+    set({ templates })
+  },
+
+  refreshAuctionsAndOrders: async () => {
+    const [auctions, orders, feed] = await Promise.all([
+      auctionApi.listAuctions(),
+      auctionApi.listOrders(),
+      auctionApi.listFeed(),
+    ])
+    set({ auctions, orders, feed })
+  },
+
+  refreshFeed: async () => {
+    const feed = await auctionApi.listFeed()
+    set({ feed })
+  },
+
   init: async () => {
-    const snapshot = await auctionApi.getSnapshot()
-    set({ ...snapshot, initialized: true })
+    await get().refresh()
 
     socket.connect()
     const unsubState = socket.onStateChange((wsState) => set({ wsState }))
@@ -119,7 +174,33 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
 
       if (event.type === 'SNAPSHOT_SYNC') {
         set({ ...normalizeSnapshot(event.snapshot) })
+      } else if (event.type === 'PRODUCTS_UPDATED') {
+        void get().refreshProductsAndAuctions()
+      } else if (event.type === 'TEMPLATES_UPDATED') {
+        void get().refreshTemplates()
+      } else if (event.type === 'DEMO_RESET') {
+        set({ outbidBanner: null, winOrderModal: null })
+        void get().refresh()
+      } else if (event.type === 'AUCTION_STARTED' || event.type === 'AUCTION_UPDATED') {
+        const updated = normalizeAuction(event.auction)
+        set((s) => {
+          const exists = s.auctions.some((a) => a.id === updated.id)
+          const auctions = exists
+            ? s.auctions.map((a) => (a.id === updated.id ? updated : a))
+            : [updated, ...s.auctions]
+          return { auctions }
+        })
+        if (event.type === 'AUCTION_STARTED') {
+          void get().refreshFeed()
+        }
       } else if (event.type === 'BID_ACCEPTED') {
+        const updated = normalizeAuction(event.auction)
+        set((s) => {
+          const exists = s.bids.some((b) => b.id === event.bid.id)
+          const bids = exists ? s.bids : [event.bid, ...s.bids].slice(0, 120)
+          const auctions = s.auctions.map((a) => (a.id === updated.id ? updated : a))
+          return { bids, auctions }
+        })
         if (event.bid.triggeredExtend) {
           set({ extendFlashTs: Date.now() })
         }
@@ -133,10 +214,28 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
             },
           })
         }
+        void get().refreshFeed()
       } else if (event.type === 'AUCTION_ENDED') {
-        if (currentUserId && event.order && event.order.winnerUserId === currentUserId) {
-          set({ winOrderModal: normalizeOrder(event.order), outbidBanner: null })
+        const updated = normalizeAuction(event.auction)
+        const order = event.order ? normalizeOrder(event.order) : undefined
+        set((s) => {
+          const auctions = s.auctions.map((a) => (a.id === updated.id ? updated : a))
+          const orders = order
+            ? s.orders.some((o) => o.id === order.id)
+              ? s.orders.map((o) => (o.id === order.id ? order : o))
+              : [order, ...s.orders]
+            : s.orders
+          return { auctions, orders }
+        })
+        if (currentUserId && order && order.winnerUserId === currentUserId) {
+          set({ winOrderModal: order, outbidBanner: null })
         }
+        void get().refreshFeed()
+      } else if (event.type === 'ORDER_PAID') {
+        const paid = normalizeOrder(event.order)
+        set((s) => ({
+          orders: s.orders.map((o) => (o.id === paid.id ? paid : o)),
+        }))
       } else if (event.type === 'BOT_STATUS') {
         set({ botStatus: event.botStatus })
       }
@@ -148,24 +247,17 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
     }
   },
 
-  refresh: async () => {
-    const snapshot = await auctionApi.getSnapshot()
-    set({ ...snapshot })
-  },
-
   tickSettle: async () => {
     const prevLive = get().auctions.find((a) => a.status === 'LIVE')
-    if (!prevLive || prevLive.endAt === null || Date.now() < prevLive.endAt) return
+    if (!prevLive || prevLive.endAt === null || Date.now() < prevLive.endAt + 600) return
 
-    const snapshot = await auctionApi.settleExpiredAuctions()
-    set({ ...snapshot })
-
+    await get().refreshAuctionsAndOrders()
     const currentUserId = useSessionStore.getState().currentUserId
     if (!currentUserId) return
-    const settledOrder = snapshot.orders.find(
+    const settledOrder = get().orders.find(
       (o) => o.auctionId === prevLive.id && o.winnerUserId === currentUserId && o.status === 'PENDING_PAY',
     )
-    if (settledOrder) {
+    if (settledOrder && get().winOrderModal?.id !== settledOrder.id) {
       set({ winOrderModal: settledOrder, outbidBanner: null })
     }
   },
@@ -173,7 +265,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
   createProduct: async (input) => {
     try {
       const product = await auctionApi.createProduct(input)
-      await get().refresh()
+      await get().refreshProductsAndAuctions()
       get().showToast('success', `已新增拍品「${product.title}」`)
       return product
     } catch (err) {
@@ -182,10 +274,65 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
     }
   },
 
+  updateProduct: async (productId, input) => {
+    try {
+      const product = await auctionApi.updateProduct(productId, input)
+      await get().refreshProductsAndAuctions()
+      get().showToast('success', `已更新拍品「${product.title}」`)
+      return product
+    } catch (err) {
+      handleApiErr(err, get().showToast, '更新拍品失败', 'MERCHANT')
+      throw err
+    }
+  },
+
+  deleteProduct: async (productId) => {
+    try {
+      await auctionApi.deleteProduct(productId)
+      await get().refreshProductsAndAuctions()
+      get().showToast('info', '已删除拍品')
+    } catch (err) {
+      handleApiErr(err, get().showToast, '删除拍品失败', 'MERCHANT')
+      throw err
+    }
+  },
+
+  saveRuleTemplate: async (name, description, rule) => {
+    try {
+      await auctionApi.saveRuleTemplate(name, description, rule)
+      await get().refreshTemplates()
+      get().showToast('success', `规则模板「${name}」已保存`)
+    } catch (err) {
+      handleApiErr(err, get().showToast, '保存模板失败', 'MERCHANT')
+      throw err
+    }
+  },
+
+  updateRuleTemplate: async (templateId, name, description, rule) => {
+    try {
+      await auctionApi.updateRuleTemplate(templateId, name, description, rule)
+      await get().refreshTemplates()
+      get().showToast('success', `规则模板「${name}」已更新`)
+    } catch (err) {
+      handleApiErr(err, get().showToast, '更新模板失败', 'MERCHANT')
+      throw err
+    }
+  },
+
+  deleteRuleTemplate: async (templateId) => {
+    try {
+      await auctionApi.deleteRuleTemplate(templateId)
+      await get().refreshTemplates()
+      get().showToast('info', '已删除规则模板')
+    } catch (err) {
+      handleApiErr(err, get().showToast, '删除模板失败', 'MERCHANT')
+    }
+  },
+
   launchAuction: async (input) => {
     try {
       await auctionApi.launchAuction(input)
-      await get().refresh()
+      await get().refreshAuctionsAndOrders()
       set({ outbidBanner: null })
       get().showToast('success', '竞拍已开启并自动进入讲解状态')
     } catch (err) {
@@ -212,14 +359,32 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         amount,
         requestId: makeId('req'),
       })
-      await get().refresh()
 
       if (!res.accepted) {
         get().showToast('warning', res.reason ?? '出价未成功')
         return false
       }
 
-      set({ outbidBanner: null })
+      set((s) => {
+        const nextAuctions = res.auction
+          ? s.auctions.map((a) => (a.id === res.auction!.id ? res.auction! : a))
+          : s.auctions
+        const nextBids =
+          res.bid && !s.bids.some((b) => b.id === res.bid!.id)
+            ? [res.bid, ...s.bids].slice(0, 120)
+            : s.bids
+        const nextOrders =
+          res.order && !s.orders.some((o) => o.id === res.order!.id)
+            ? [res.order, ...s.orders]
+            : s.orders
+        return {
+          auctions: nextAuctions,
+          bids: nextBids,
+          orders: nextOrders,
+          outbidBanner: null,
+        }
+      })
+
       if (res.bid?.triggeredExtend) {
         set({ extendFlashTs: Date.now() })
       }
@@ -229,6 +394,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
       } else {
         get().showToast('success', `出价成功！当前领先 ¥${amount.toLocaleString('zh-CN')}`)
       }
+      void get().refreshFeed()
       return true
     } catch (err) {
       handleApiErr(err, get().showToast, '出价失败', 'BUYER')
@@ -239,7 +405,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
   forceEndAuction: async (auctionId) => {
     try {
       const res = await auctionApi.forceEndAuction(auctionId)
-      await get().refresh()
+      await get().refreshAuctionsAndOrders()
       if (!res.ok) {
         get().showToast('warning', res.reason ?? '暂不满足强制结拍条件')
         return
@@ -256,8 +422,10 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
 
   toggleExplain: async (auctionId) => {
     try {
-      await auctionApi.toggleExplain(auctionId)
-      await get().refresh()
+      const updated = await auctionApi.toggleExplain(auctionId)
+      set((s) => ({
+        auctions: s.auctions.map((a) => (a.id === updated.id ? updated : a)),
+      }))
     } catch (err) {
       handleApiErr(err, get().showToast, '切换讲解状态失败', 'MERCHANT')
     }
@@ -265,40 +433,22 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
 
   payOrder: async (orderId, address) => {
     try {
-      await auctionApi.payOrder(orderId, address)
-      await get().refresh()
-      set({ winOrderModal: null })
+      const paid = await auctionApi.payOrder(orderId, address)
+      set((s) => ({
+        orders: s.orders.map((o) => (o.id === paid.id ? paid : o)),
+        winOrderModal: null,
+      }))
       get().showToast('success', '支付成功，商家将尽快为您安排发货')
     } catch (err) {
       handleApiErr(err, get().showToast, '支付失败', 'BUYER')
     }
   },
 
-  saveRuleTemplate: async (name, description, rule) => {
-    try {
-      await auctionApi.saveRuleTemplate(name, description, rule)
-      await get().refresh()
-      get().showToast('success', `规则模板「${name}」已保存`)
-    } catch (err) {
-      handleApiErr(err, get().showToast, '保存模板失败', 'MERCHANT')
-    }
-  },
-
-  deleteRuleTemplate: async (templateId) => {
-    try {
-      await auctionApi.deleteRuleTemplate(templateId)
-      await get().refresh()
-      get().showToast('info', '已删除规则模板')
-    } catch (err) {
-      handleApiErr(err, get().showToast, '删除模板失败', 'MERCHANT')
-    }
-  },
-
   resetDemo: async () => {
     try {
-      const snapshot = await auctionApi.resetDemoData()
+      await auctionApi.resetDemoData()
+      await get().refresh()
       set({
-        ...snapshot,
         outbidBanner: null,
         winOrderModal: null,
         botStatus: { running: false, intervalMs: 1200, maxBids: 25, placedCount: 0 },

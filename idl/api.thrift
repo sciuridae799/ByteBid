@@ -16,14 +16,21 @@ struct LiveFeedEvent {
     6: required i64 createdAt
 }
 
-struct SnapshotResp {
-    1: required i64 serverTime
-    2: required list<auction.Product> products
-    3: required list<auction.AuctionSession> auctions
-    4: required list<bid.BidRecord> bids
-    5: required list<order.OrderItem> orders
-    6: required list<auction.RuleTemplate> templates
-    7: required list<LiveFeedEvent> feed
+struct ListBidsReq {
+    1: optional string auction_id (api.query="auction_id")
+    2: optional i32 limit (api.query="limit")
+}
+
+struct ListBidsResp {
+    1: required list<bid.BidRecord> bids
+}
+
+struct ListOrdersResp {
+    1: required list<order.OrderItem> orders
+}
+
+struct ListFeedResp {
+    1: required list<LiveFeedEvent> feed
 }
 
 struct ForceEndResp {
@@ -51,8 +58,15 @@ struct BotStatusResp {
 }
 
 service ByteBidService {
-    // Public read & auth
-    SnapshotResp GetSnapshot(1: EmptyReq req) (api.get="/api/v1/snapshot")
+    // Domain-split Read APIs
+    auction.ListProductsResp ListProducts(1: auction.ListProductsReq req) (api.get="/api/v1/products")
+    auction.ListAuctionsResp ListAuctions(1: EmptyReq req) (api.get="/api/v1/auctions")
+    ListBidsResp ListBids(1: ListBidsReq req) (api.get="/api/v1/bids")
+    ListOrdersResp ListOrders(1: EmptyReq req) (api.get="/api/v1/orders")
+    auction.ListTemplatesResp ListRuleTemplates(1: EmptyReq req) (api.get="/api/v1/rule-templates")
+    ListFeedResp ListFeed(1: EmptyReq req) (api.get="/api/v1/feed")
+
+    // Auth APIs
     user.DemoAccountsResp ListDemoAccounts(1: EmptyReq req) (api.get="/api/v1/auth/accounts")
     user.AuthResp Register(1: user.RegisterReq req) (api.post="/api/v1/auth/register")
     user.AuthResp Login(1: user.LoginReq req) (api.post="/api/v1/auth/login")
@@ -63,18 +77,25 @@ service ByteBidService {
     bid.PlaceBidResp PlaceBid(1: bid.PlaceBidReq req) (api.post="/api/v1/auctions/:auction_id/bids")
     order.OrderItem PayOrder(1: order.PayOrderReq req) (api.post="/api/v1/orders/:order_id/pay")
 
-    // Merchant console actions (RBAC: MERCHANT)
+    // Merchant Product CRUD (RBAC: MERCHANT)
     auction.Product CreateProduct(1: auction.CreateProductReq req) (api.post="/api/v1/products")
+    auction.Product UpdateProduct(1: auction.UpdateProductReq req) (api.put="/api/v1/products/:product_id")
+    SimpleResp DeleteProduct(1: auction.ProductIdReq req) (api.delete="/api/v1/products/:product_id")
+
+    // Merchant Rule Template CRUD (RBAC: MERCHANT)
     auction.RuleTemplate SaveRuleTemplate(1: auction.SaveTemplateReq req) (api.post="/api/v1/rule-templates")
+    auction.RuleTemplate UpdateRuleTemplate(1: auction.UpdateTemplateReq req) (api.put="/api/v1/rule-templates/:template_id")
     SimpleResp DeleteRuleTemplate(1: auction.TemplateIdReq req) (api.delete="/api/v1/rule-templates/:template_id")
+
+    // Merchant Auction Console Actions (RBAC: MERCHANT)
     auction.AuctionSession LaunchAuction(1: auction.LaunchAuctionReq req) (api.post="/api/v1/auctions/launch")
     ForceEndResp ForceEndAuction(1: auction.AuctionIdReq req) (api.post="/api/v1/auctions/:auction_id/force-end")
     auction.AuctionSession ToggleExplain(1: auction.AuctionIdReq req) (api.post="/api/v1/auctions/:auction_id/explain")
-    SnapshotResp ResetDemo(1: EmptyReq req) (api.post="/api/v1/demo/reset")
+    SimpleResp ResetDemo(1: EmptyReq req) (api.post="/api/v1/demo/reset")
     BotStatusResp GetBotStatus(1: EmptyReq req) (api.get="/api/v1/bot/status")
     BotStatusResp StartBot(1: StartBotReq req) (api.post="/api/v1/bot/start")
     BotStatusResp StopBot(1: EmptyReq req) (api.post="/api/v1/bot/stop")
 
-    // Legacy demo user creation
+    // Legacy user creation
     user.DemoUser CreateUser(1: user.CreateUserReq req) (api.post="/api/v1/users")
 }

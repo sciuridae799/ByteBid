@@ -44,6 +44,7 @@ export interface Product {
   serviceTags: string[]
   visual: ProductVisual
   createdAt: number
+  imageUrl?: string
 }
 
 export interface AuctionRule {
@@ -147,6 +148,7 @@ export interface CreateProductInput {
   spec: string
   motif: ProductVisual['motif']
   serviceTags: string[]
+  imageUrl?: string
 }
 
 export interface LaunchAuctionInput {
@@ -174,6 +176,9 @@ export interface PlaceBidResult {
 
 export type WsEvent =
   | { type: 'SNAPSHOT_SYNC'; snapshot: AuctionSnapshot }
+  | { type: 'PRODUCTS_UPDATED' }
+  | { type: 'TEMPLATES_UPDATED' }
+  | { type: 'DEMO_RESET' }
   | {
       type: 'BID_ACCEPTED'
       bid: BidRecord
@@ -181,6 +186,7 @@ export type WsEvent =
       outbidUserId: string | null
     }
   | { type: 'AUCTION_STARTED'; auction: AuctionSession }
+  | { type: 'AUCTION_UPDATED'; auction: AuctionSession }
   | { type: 'AUCTION_ENDED'; auction: AuctionSession; order?: OrderItem }
   | { type: 'ORDER_PAID'; order: OrderItem }
   | { type: 'BOT_STATUS'; botStatus: BotStatus }

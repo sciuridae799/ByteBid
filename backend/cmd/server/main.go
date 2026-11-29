@@ -14,6 +14,7 @@ import (
 	"bytebid/backend/biz/mw"
 	"bytebid/backend/biz/router"
 	"bytebid/backend/biz/service"
+	"bytebid/backend/biz/upload"
 	"bytebid/backend/biz/worker"
 	"bytebid/backend/biz/ws"
 	"bytebid/backend/pkg/config"
@@ -86,6 +87,7 @@ func main() {
 	// Register Thrift-generated HTTP routes
 	router.GeneratedRegister(h)
 	lab.RegisterRoutes(h, aucSvc, cfg)
+	upload.RegisterRoutes(h)
 
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check
 	h.GET("/ws", adaptor.HertzHandler(wsHub))

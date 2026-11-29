@@ -11,6 +11,7 @@ type ProductRow struct {
 	Gradient        string `gorm:"column:gradient"`
 	Accent          string `gorm:"column:accent"`
 	Badge           string `gorm:"column:badge"`
+	ImageURL        string `gorm:"column:image_url"`
 	ServiceTagsJSON string `gorm:"column:service_tags_json"`
 	CreatedAt       int64  `gorm:"column:created_at"`
 }

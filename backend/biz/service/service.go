@@ -77,63 +77,75 @@ func (s *AuctionService) Bootstrap(ctx context.Context) error {
 	return nil
 }
 
-func (s *AuctionService) GetSnapshot(ctx context.Context) (*apipb.SnapshotResp, error) {
-	products, err := s.repo.ListProducts(ctx)
+func (s *AuctionService) ListProducts(ctx context.Context, q, category string) (*aucpb.ListProductsResp, error) {
+	products, err := s.repo.ListProductsFiltered(ctx, strings.TrimSpace(q), strings.TrimSpace(category))
 	if err != nil {
 		return nil, err
 	}
+	out := make([]*aucpb.Product, 0, len(products))
+	for i := range products {
+		out = append(out, toProductDTO(&products[i]))
+	}
+	return &aucpb.ListProductsResp{Products: out}, nil
+}
+
+func (s *AuctionService) ListAuctions(ctx context.Context) (*aucpb.ListAuctionsResp, error) {
 	auctions, err := s.repo.ListAuctions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	bids, err := s.repo.ListRecentBids(ctx, 120)
+	out := make([]*aucpb.AuctionSession, 0, len(auctions))
+	for i := range auctions {
+		out = append(out, toAuctionDTO(&auctions[i]))
+	}
+	return &aucpb.ListAuctionsResp{
+		ServerTime: time.Now().UnixMilli(),
+		Auctions:   out,
+	}, nil
+}
+
+func (s *AuctionService) ListBids(ctx context.Context, auctionID string, limit int) (*apipb.ListBidsResp, error) {
+	bids, err := s.repo.ListBids(ctx, strings.TrimSpace(auctionID), limit)
 	if err != nil {
 		return nil, err
 	}
+	out := make([]*bidpb.BidRecord, 0, len(bids))
+	for i := range bids {
+		out = append(out, toBidDTO(&bids[i]))
+	}
+	return &apipb.ListBidsResp{Bids: out}, nil
+}
+
+func (s *AuctionService) ListOrders(ctx context.Context) (*apipb.ListOrdersResp, error) {
 	orders, err := s.repo.ListOrders(ctx)
 	if err != nil {
 		return nil, err
 	}
+	out := make([]*ordpb.OrderItem, 0, len(orders))
+	for i := range orders {
+		out = append(out, toOrderDTO(&orders[i]))
+	}
+	return &apipb.ListOrdersResp{Orders: out}, nil
+}
+
+func (s *AuctionService) ListRuleTemplates(ctx context.Context) (*aucpb.ListTemplatesResp, error) {
 	templates, err := s.repo.ListTemplates(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	outProducts := make([]*aucpb.Product, 0, len(products))
-	for i := range products {
-		outProducts = append(outProducts, toProductDTO(&products[i]))
-	}
-	outAuctions := make([]*aucpb.AuctionSession, 0, len(auctions))
-	for i := range auctions {
-		outAuctions = append(outAuctions, toAuctionDTO(&auctions[i]))
-	}
-	outBids := make([]*bidpb.BidRecord, 0, len(bids))
-	for i := range bids {
-		outBids = append(outBids, toBidDTO(&bids[i]))
-	}
-	outOrders := make([]*ordpb.OrderItem, 0, len(orders))
-	for i := range orders {
-		outOrders = append(outOrders, toOrderDTO(&orders[i]))
-	}
-	outTemplates := make([]*aucpb.RuleTemplate, 0, len(templates))
+	out := make([]*aucpb.RuleTemplate, 0, len(templates))
 	for i := range templates {
-		outTemplates = append(outTemplates, toTemplateDTO(&templates[i]))
+		out = append(out, toTemplateDTO(&templates[i]))
 	}
+	return &aucpb.ListTemplatesResp{Templates: out}, nil
+}
 
+func (s *AuctionService) ListFeed(ctx context.Context) (*apipb.ListFeedResp, error) {
 	s.feedMu.RLock()
-	outFeed := make([]*apipb.LiveFeedEvent, len(s.feed))
-	copy(outFeed, s.feed)
+	out := make([]*apipb.LiveFeedEvent, len(s.feed))
+	copy(out, s.feed)
 	s.feedMu.RUnlock()
-
-	return &apipb.SnapshotResp{
-		ServerTime: time.Now().UnixMilli(),
-		Products:   outProducts,
-		Auctions:   outAuctions,
-		Bids:       outBids,
-		Orders:     outOrders,
-		Templates:  outTemplates,
-		Feed:       outFeed,
-	}, nil
+	return &apipb.ListFeedResp{Feed: out}, nil
 }
 
 func (s *AuctionService) CreateProduct(ctx context.Context, req *aucpb.CreateProductReq) (*aucpb.Product, error) {
@@ -165,6 +177,10 @@ func (s *AuctionService) CreateProduct(ctx context.Context, req *aucpb.CreatePro
 		spec = strings.TrimSpace(*req.Spec)
 	}
 
+	imageURL := ""
+	if req.ImageUrl != nil {
+		imageURL = strings.TrimSpace(*req.ImageUrl)
+	}
 	prod := &mysql.ProductRow{
 		ID:              genID("prod"),
 		Title:           title,
@@ -176,6 +192,7 @@ func (s *AuctionService) CreateProduct(ctx context.Context, req *aucpb.CreatePro
 		Gradient:        preset.Gradient,
 		Accent:          preset.Accent,
 		Badge:           preset.Badge,
+		ImageURL:        imageURL,
 		ServiceTagsJSON: string(tagsJSON),
 		CreatedAt:       now,
 	}
@@ -198,7 +215,7 @@ func (s *AuctionService) CreateProduct(ctx context.Context, req *aucpb.CreatePro
 	if err := s.repo.CreateProductAndPreview(ctx, prod, preview); err != nil {
 		return nil, err
 	}
-	s.broadcastSnapshot(ctx)
+	s.publishDomainEvent("PRODUCTS_UPDATED")
 	return toProductDTO(prod), nil
 }
 
@@ -226,7 +243,7 @@ func (s *AuctionService) SaveRuleTemplate(ctx context.Context, req *aucpb.SaveTe
 	if err := s.repo.CreateTemplate(ctx, row); err != nil {
 		return nil, err
 	}
-	s.broadcastSnapshot(ctx)
+	s.publishDomainEvent("TEMPLATES_UPDATED")
 	return toTemplateDTO(row), nil
 }
 
@@ -234,8 +251,91 @@ func (s *AuctionService) DeleteRuleTemplate(ctx context.Context, id string) erro
 	if err := s.repo.DeleteTemplate(ctx, id); err != nil {
 		return err
 	}
-	s.broadcastSnapshot(ctx)
+	s.publishDomainEvent("TEMPLATES_UPDATED")
 	return nil
+}
+
+func (s *AuctionService) UpdateProduct(ctx context.Context, req *aucpb.UpdateProductReq) (*aucpb.Product, error) {
+	existing, err := s.repo.GetProduct(ctx, req.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return nil, errno.ErrInvalidParam
+	}
+	preset, ok := motifPresets[req.Motif]
+	if !ok {
+		preset = motifPresets["jade"]
+	}
+	tags := req.ServiceTags
+	if len(tags) == 0 {
+		tags = []string{"默认包邮", "一物一拍"}
+	}
+	tagsJSON, _ := json.Marshal(tags)
+
+	existing.Title = title
+	if req.Subtitle != nil {
+		existing.Subtitle = strings.TrimSpace(*req.Subtitle)
+	}
+	if strings.TrimSpace(req.Category) != "" {
+		existing.Category = strings.TrimSpace(req.Category)
+	}
+	if req.Origin != nil {
+		existing.Origin = strings.TrimSpace(*req.Origin)
+	}
+	if req.Spec != nil {
+		existing.Spec = strings.TrimSpace(*req.Spec)
+	}
+	existing.Motif = req.Motif
+	existing.Gradient = preset.Gradient
+	existing.Accent = preset.Accent
+	existing.Badge = preset.Badge
+	if req.ImageUrl != nil {
+		existing.ImageURL = strings.TrimSpace(*req.ImageUrl)
+	}
+	existing.ServiceTagsJSON = string(tagsJSON)
+
+	if err := s.repo.UpdateProduct(ctx, existing); err != nil {
+		return nil, err
+	}
+	s.publishDomainEvent("PRODUCTS_UPDATED")
+	return toProductDTO(existing), nil
+}
+
+func (s *AuctionService) DeleteProduct(ctx context.Context, id string) error {
+	if err := s.repo.DeleteProductSafe(ctx, id); err != nil {
+		return err
+	}
+	s.publishDomainEvent("PRODUCTS_UPDATED")
+	return nil
+}
+
+func (s *AuctionService) UpdateRuleTemplate(ctx context.Context, req *aucpb.UpdateTemplateReq) (*aucpb.RuleTemplate, error) {
+	if strings.TrimSpace(req.Name) == "" || req.Rule == nil {
+		return nil, errno.ErrInvalidParam
+	}
+	existing, err := s.repo.GetTemplate(ctx, req.TemplateID)
+	if err != nil {
+		return nil, err
+	}
+	existing.Name = strings.TrimSpace(req.Name)
+	if req.Description != nil {
+		existing.Description = strings.TrimSpace(*req.Description)
+	}
+	existing.StartPrice = req.Rule.StartPrice
+	existing.IncrementMode = req.Rule.IncrementMode
+	existing.FixedIncrement = req.Rule.FixedIncrement
+	existing.BuyoutPrice = req.Rule.BuyoutPrice
+	existing.DurationSec = req.Rule.DurationSec
+	existing.ExtendSec = req.Rule.ExtendSec
+	existing.PayWindowSec = req.Rule.PayWindowSec
+
+	if err := s.repo.UpdateTemplate(ctx, existing); err != nil {
+		return nil, err
+	}
+	s.publishDomainEvent("TEMPLATES_UPDATED")
+	return toTemplateDTO(existing), nil
 }
 
 func (s *AuctionService) LaunchAuction(ctx context.Context, req *aucpb.LaunchAuctionReq) (*aucpb.AuctionSession, error) {
@@ -302,7 +402,6 @@ func (s *AuctionService) LaunchAuction(ctx context.Context, req *aucpb.LaunchAuc
 	s.pushFeed(session.ID, "START", fmt.Sprintf("主播已开拍「%s」，起拍价", prod.Title), formatYuan(req.Rule.StartPrice))
 	dto := toAuctionDTO(session)
 	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "AUCTION_STARTED", "auction": dto})
-	s.broadcastSnapshot(ctx)
 
 	slog.Info("auction launched", "auction_id", session.ID, "product_id", prod.ID, "start_price", req.Rule.StartPrice, "duration_sec", req.Rule.DurationSec)
 	return dto, nil
@@ -318,8 +417,9 @@ func (s *AuctionService) ToggleExplain(ctx context.Context, auctionID string) (*
 		return nil, err
 	}
 	_ = s.redis.UpdateExplaining(ctx, row.ID, row.IsExplaining)
-	s.broadcastSnapshot(ctx)
-	return toAuctionDTO(row), nil
+	dto := toAuctionDTO(row)
+	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "AUCTION_UPDATED", "auction": dto})
+	return dto, nil
 }
 
 func (s *AuctionService) PlaceBid(ctx context.Context, claims *jwt.Claims, req *bidpb.PlaceBidReq) (*bidpb.PlaceBidResp, error) {
@@ -426,7 +526,6 @@ func (s *AuctionService) PlaceBidAsUser(
 			"order":   ordDTO,
 		})
 	}
-	s.broadcastSnapshot(ctx)
 
 	return &bidpb.PlaceBidResp{
 		Accepted:     true,
@@ -542,7 +641,6 @@ func (s *AuctionService) settleAuction(
 		"auction": aucDTO,
 		"order":   ordDTO,
 	})
-	s.broadcastSnapshot(ctx)
 
 	slog.Info("auction settled", "auction_id", auctionID, "status", out.FinalStatus, "reason", reason, "final_price", out.CurrentPrice)
 	return aucDTO, ordDTO, true, nil
@@ -607,7 +705,6 @@ func (s *AuctionService) PayOrder(ctx context.Context, claims *jwt.Claims, req *
 	}
 	dto := toOrderDTO(ord)
 	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "ORDER_PAID", "order": dto})
-	s.broadcastSnapshot(ctx)
 	slog.Info("order paid", "order_id", ord.ID, "amount", ord.FinalPrice, "payer_id", claims.UserID)
 	return dto, nil
 }
@@ -637,7 +734,7 @@ func (s *AuctionService) CreateUser(ctx context.Context, req *usrpb.CreateUserRe
 	}, nil
 }
 
-func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SnapshotResp, error) {
+func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SimpleResp, error) {
 	s.StopBot()
 	products, templates, auctions, bids, orders, users := buildSeedData()
 	if err := s.repo.TruncateAndSeed(ctx, products, templates, auctions, bids, orders, users); err != nil {
@@ -663,20 +760,12 @@ func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SnapshotResp, er
 	s.pushFeed("auc_live_01", "START", "主播已开启竞拍「缅甸天然冰种阳绿翡翠平安扣吊坠」", "")
 	s.pushFeed("auc_live_01", "BID", "陈墨** 出价领先", "¥190")
 
-	snap, err := s.GetSnapshot(ctx)
-	if err != nil {
-		return nil, err
-	}
-	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "SNAPSHOT_SYNC", "snapshot": snap})
-	return snap, nil
+	s.publishDomainEvent("DEMO_RESET")
+	return &apipb.SimpleResp{Ok: true}, nil
 }
 
-func (s *AuctionService) broadcastSnapshot(ctx context.Context) {
-	snap, err := s.GetSnapshot(ctx)
-	if err != nil {
-		return
-	}
-	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "SNAPSHOT_SYNC", "snapshot": snap})
+func (s *AuctionService) publishDomainEvent(eventType string) {
+	_ = s.redis.PublishEvent(context.Background(), map[string]any{"type": eventType})
 }
 
 func (s *AuctionService) pushFeed(auctionID, typ, text, highlight string) {
@@ -721,7 +810,15 @@ func toProductDTO(r *mysql.ProductRow) *aucpb.Product {
 			Spec:     r.Spec,
 		},
 		CreatedAt: r.CreatedAt,
+		ImageUrl:  optStrPtr(r.ImageURL),
 	}
+}
+
+func optStrPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func toAuctionDTO(r *mysql.AuctionRow) *aucpb.AuctionSession {

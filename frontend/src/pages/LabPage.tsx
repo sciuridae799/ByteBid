@@ -45,7 +45,7 @@ const SCENARIOS: {
   {
     key: 'read_snapshot',
     title: '万人围观 · 高并发读',
-    subtitle: '高频请求 /api/v1/snapshot，检验网关吞吐、响应压缩与读链路稳定性',
+    subtitle: '高频请求 /api/v1/auctions，检验网关吞吐、响应压缩与读链路稳定性',
     badge: 'GET Read',
     accent: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
   },

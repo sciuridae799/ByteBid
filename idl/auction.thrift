@@ -17,6 +17,7 @@ struct Product {
     5: required list<string> serviceTags
     6: required ProductVisual visual
     7: required i64 createdAt
+    8: optional string imageUrl
 }
 
 struct AuctionRule {
@@ -55,6 +56,24 @@ struct RuleTemplate {
     4: required AuctionRule rule
 }
 
+struct ListProductsReq {
+    1: optional string q (api.query="q")
+    2: optional string category (api.query="category")
+}
+
+struct ListProductsResp {
+    1: required list<Product> products
+}
+
+struct ListAuctionsResp {
+    1: required i64 serverTime
+    2: required list<AuctionSession> auctions
+}
+
+struct ListTemplatesResp {
+    1: required list<RuleTemplate> templates
+}
+
 struct CreateProductReq {
     1: required string title (api.body="title")
     2: optional string subtitle (api.body="subtitle")
@@ -63,6 +82,23 @@ struct CreateProductReq {
     5: optional string spec (api.body="spec")
     6: required string motif (api.body="motif")
     7: optional list<string> serviceTags (api.body="serviceTags")
+    8: optional string imageUrl (api.body="imageUrl")
+}
+
+struct UpdateProductReq {
+    1: required string product_id (api.path="product_id")
+    2: required string title (api.body="title")
+    3: optional string subtitle (api.body="subtitle")
+    4: required string category (api.body="category")
+    5: optional string origin (api.body="origin")
+    6: optional string spec (api.body="spec")
+    7: required string motif (api.body="motif")
+    8: optional list<string> serviceTags (api.body="serviceTags")
+    9: optional string imageUrl (api.body="imageUrl")
+}
+
+struct ProductIdReq {
+    1: required string product_id (api.path="product_id")
 }
 
 struct LaunchAuctionReq {
@@ -78,6 +114,13 @@ struct SaveTemplateReq {
     1: required string name (api.body="name")
     2: optional string description (api.body="description")
     3: required AuctionRule rule (api.body="rule")
+}
+
+struct UpdateTemplateReq {
+    1: required string template_id (api.path="template_id")
+    2: required string name (api.body="name")
+    3: optional string description (api.body="description")
+    4: required AuctionRule rule (api.body="rule")
 }
 
 struct TemplateIdReq {

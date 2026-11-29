@@ -127,3 +127,50 @@ func _getbotstatusMw() []app.HandlerFunc {
 func _stopbotMw() []app.HandlerFunc {
 	return nil
 }
+
+func _listauctionsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listbidsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listfeedMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listordersMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _productsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listproductsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _deleteproductMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
+}
+
+func _updateproductMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
+}
+
+func _listruletemplatesMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _updateruletemplateMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
+}

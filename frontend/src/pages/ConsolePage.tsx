@@ -16,6 +16,9 @@ import {
   ExternalLink,
   Lock,
   ShieldAlert,
+  Pencil,
+  Trash2,
+  Search,
 } from 'lucide-react'
 import type { AuctionRule, Product } from '@/types/auction'
 import { useAuctionStore } from '@/stores/useAuctionStore'
@@ -50,6 +53,8 @@ export function ConsolePage() {
     templates,
     feed,
     createProduct,
+    updateProduct,
+    deleteProduct,
     launchAuction,
     forceEndAuction,
     toggleExplain,
@@ -64,6 +69,9 @@ export function ConsolePage() {
   const [tab, setTab] = useState<ConsoleTab>('live_console')
   const [launchTarget, setLaunchTarget] = useState<{ product: Product; rule?: AuctionRule } | null>(null)
   const [productModalOpen, setProductModalOpen] = useState(false)
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [productQuery, setProductQuery] = useState('')
+  const [productCategory, setProductCategory] = useState('全部')
   const [inspectAuctionId, setInspectAuctionId] = useState<string | null>(null)
 
   const liveAuction = useMemo(
@@ -98,6 +106,25 @@ export function ConsolePage() {
     const orderWeight = { LIVE: 0, PREVIEW: 1, SOLD: 2, UNSOLD: 3 }
     return [...auctions].sort((a, b) => orderWeight[a.status] - orderWeight[b.status])
   }, [auctions])
+
+  const productCategories = useMemo(() => {
+    const cats = Array.from(new Set(products.map((p) => p.category).filter(Boolean)))
+    return ['全部', ...cats]
+  }, [products])
+
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase()
+    return products.filter((prod) => {
+      if (productCategory !== '全部' && prod.category !== productCategory) return false
+      if (!q) return true
+      return (
+        prod.title.toLowerCase().includes(q) ||
+        prod.subtitle.toLowerCase().includes(q) ||
+        prod.visual.origin.toLowerCase().includes(q) ||
+        prod.visual.spec.toLowerCase().includes(q)
+      )
+    })
+  }, [products, productQuery, productCategory])
 
   if (!isMerchant) {
     return (
@@ -152,7 +179,7 @@ export function ConsolePage() {
     <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
       <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row">
         {/* Left Doudian Sidebar (slim 192px for generous table room) */}
-        <aside className="w-full lg:w-48 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white p-3 flex flex-col justify-between">
+        <aside className="w-full lg:w-48 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white p-3 flex flex-col justify-between lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
           <div>
             <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
               抖店 · 竞拍工作台
@@ -330,12 +357,14 @@ export function ConsolePage() {
 
               {/* Split Layout: Compact 264px PhonePreview + Generous Zero-Wrap Table */}
               <div className="grid grid-cols-1 xl:grid-cols-[264px_1fr] gap-4 items-start">
-                <PhonePreview
-                  auction={liveAuction}
-                  product={liveProduct}
-                  feed={feed}
-                  nowMs={now}
-                />
+                <div className="xl:sticky xl:top-[4.5rem]">
+                  <PhonePreview
+                    auction={liveAuction}
+                    product={liveProduct}
+                    feed={feed}
+                    nowMs={now}
+                  />
+                </div>
 
                 <div className="min-w-0 rounded-2xl border border-slate-200 bg-white overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5">
@@ -347,7 +376,7 @@ export function ConsolePage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setProductModalOpen(true)}
+                      onClick={() => { setEditingProduct(null); setProductModalOpen(true) }}
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1664FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                     >
                       <Plus className="h-3.5 w-3.5 shrink-0" />
@@ -509,14 +538,14 @@ export function ConsolePage() {
           {tab === 'products_templates' && (
             <div className="space-y-6">
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">竞拍商品库（{products.length}）</h2>
-                    <p className="text-xs text-slate-500">管理可随时推入直播间开拍的精选商品</p>
+                    <h2 className="text-base font-bold text-slate-900">竞拍商品库（{filteredProducts.length} / {products.length}）</h2>
+                    <p className="text-xs text-slate-500">支持新增、上传实拍图、编辑、搜索筛选与删除未开拍商品</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setProductModalOpen(true)}
+                    onClick={() => { setEditingProduct(null); setProductModalOpen(true) }}
                     className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1664FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
@@ -524,8 +553,37 @@ export function ConsolePage() {
                   </button>
                 </div>
 
+                {/* Search & Category Filter */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {productCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setProductCategory(cat)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                          productCategory === cat
+                            ? 'bg-blue-50 text-[#1664FF] font-semibold'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full sm:w-60">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={productQuery}
+                      onChange={(e) => setProductQuery(e.target.value)}
+                      placeholder="搜索标题 / 产地 / 规格"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-[#1664FF] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {products.map((prod) => (
+                  {filteredProducts.map((prod) => (
                     <div
                       key={prod.id}
                       className="flex gap-3.5 rounded-2xl border border-slate-200 bg-white p-4"
@@ -533,11 +591,38 @@ export function ConsolePage() {
                       <ProductArtwork product={prod} size="md" showAuctionTag />
                       <div className="min-w-0 flex-1 flex flex-col justify-between">
                         <div>
-                          <div className="line-clamp-2 text-xs font-bold text-slate-900">
-                            {prod.title}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="line-clamp-2 text-xs font-bold text-slate-900">
+                              {prod.title}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                title="编辑商品"
+                                onClick={() => {
+                                  setEditingProduct(prod)
+                                  setProductModalOpen(true)
+                                }}
+                                className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-[#1664FF] transition-colors"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="删除商品"
+                                onClick={() => {
+                                  if (window.confirm(`确认删除拍品「${prod.title}」吗？`)) {
+                                    void deleteProduct(prod.id).catch(() => {})
+                                  }
+                                }}
+                                className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-500 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
-                          <div className="mt-1 text-[11px] text-slate-500">
-                            {prod.visual.origin} · {prod.visual.spec}
+                          <div className="mt-1 text-[11px] text-slate-500 truncate">
+                            {prod.category} · {prod.visual.origin} · {prod.visual.spec}
                           </div>
                         </div>
                         <div className="mt-2 flex items-center justify-between">
@@ -587,9 +672,17 @@ export function ConsolePage() {
 
       <ProductFormModal
         open={productModalOpen}
-        onClose={() => setProductModalOpen(false)}
-        onSubmit={async (input) => {
-          await createProduct(input)
+        editingProduct={editingProduct}
+        onClose={() => {
+          setProductModalOpen(false)
+          setEditingProduct(null)
+        }}
+        onSubmit={async (input, productId) => {
+          if (productId) {
+            await updateProduct(productId, input)
+          } else {
+            await createProduct(input)
+          }
         }}
       />
 

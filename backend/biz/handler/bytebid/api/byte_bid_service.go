@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
+	"bytebid/backend/biz/mw"
 	apipb "bytebid/backend/biz/model/bytebid/api"
 	aucpb "bytebid/backend/biz/model/bytebid/auction"
 	bidpb "bytebid/backend/biz/model/bytebid/bid"
 	ordpb "bytebid/backend/biz/model/bytebid/order"
 	usrpb "bytebid/backend/biz/model/bytebid/user"
-	"bytebid/backend/biz/mw"
 	"bytebid/backend/biz/service"
 	"bytebid/backend/pkg/errno"
 
@@ -17,38 +17,40 @@ import (
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
-var auctionSvc *service.AuctionService
+var svc *service.AuctionService
 
-func Init(svc *service.AuctionService) {
-	auctionSvc = svc
+func Init(s *service.AuctionService) {
+	svc = s
 }
 
 func writeErr(c *app.RequestContext, err error) {
-	code := consts.StatusInternalServerError
 	switch {
 	case errors.Is(err, errno.ErrInvalidParam):
-		code = consts.StatusBadRequest
-	case errors.Is(err, errno.ErrUnauthorized), errors.Is(err, errno.ErrInvalidCreds):
-		code = consts.StatusUnauthorized
-	case errors.Is(err, errno.ErrForbidden):
-		code = consts.StatusForbidden
-	case errors.Is(err, errno.ErrAuctionNotFound), errors.Is(err, errno.ErrProductNotFound), errors.Is(err, errno.ErrOrderNotFound), errors.Is(err, errno.ErrUserNotFound):
-		code = consts.StatusNotFound
-	case errors.Is(err, errno.ErrLiveConflict), errors.Is(err, errno.ErrNoLiveAuction), errors.Is(err, errno.ErrUserExists):
-		code = consts.StatusConflict
-	}
-	c.String(code, err.Error())
-}
-
-// GetSnapshot .
-// @router /api/v1/snapshot [GET]
-func GetSnapshot(ctx context.Context, c *app.RequestContext) {
-	var req apipb.EmptyReq
-	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
-		return
+	case errors.Is(err, errno.ErrUnauthorized), errors.Is(err, errno.ErrInvalidCreds):
+		c.String(consts.StatusUnauthorized, err.Error())
+	case errors.Is(err, errno.ErrForbidden):
+		c.String(consts.StatusForbidden, err.Error())
+	case errors.Is(err, errno.ErrNotFound), errors.Is(err, errno.ErrUserNotFound):
+		c.String(consts.StatusNotFound, err.Error())
+	case errors.Is(err, errno.ErrLiveConflict), errors.Is(err, errno.ErrUserExists):
+		c.String(consts.StatusConflict, err.Error())
+	default:
+		c.String(consts.StatusBadRequest, err.Error())
 	}
-	resp, err := auctionSvc.GetSnapshot(ctx)
+}
+
+func ListProducts(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.ListProductsReq
+	_ = c.BindAndValidate(&req)
+	q, cat := "", ""
+	if req.Q != nil {
+		q = *req.Q
+	}
+	if req.Category != nil {
+		cat = *req.Category
+	}
+	resp, err := svc.ListProducts(ctx, q, cat)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -56,10 +58,63 @@ func GetSnapshot(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// ListDemoAccounts .
-// @router /api/v1/auth/demo-accounts [GET]
+func ListAuctions(ctx context.Context, c *app.RequestContext) {
+	resp, err := svc.ListAuctions(ctx)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func ListBids(ctx context.Context, c *app.RequestContext) {
+	var req apipb.ListBidsReq
+	_ = c.BindAndValidate(&req)
+	aid := ""
+	if req.AuctionID != nil {
+		aid = *req.AuctionID
+	}
+	limit := 120
+	if req.Limit != nil && *req.Limit > 0 {
+		limit = int(*req.Limit)
+	}
+	resp, err := svc.ListBids(ctx, aid, limit)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func ListOrders(ctx context.Context, c *app.RequestContext) {
+	resp, err := svc.ListOrders(ctx)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func ListRuleTemplates(ctx context.Context, c *app.RequestContext) {
+	resp, err := svc.ListRuleTemplates(ctx)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func ListFeed(ctx context.Context, c *app.RequestContext) {
+	resp, err := svc.ListFeed(ctx)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
 func ListDemoAccounts(ctx context.Context, c *app.RequestContext) {
-	resp, err := auctionSvc.ListDemoAccounts(ctx)
+	resp, err := svc.ListDemoAccounts(ctx)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -67,15 +122,13 @@ func ListDemoAccounts(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// Register .
-// @router /api/v1/auth/register [POST]
 func Register(ctx context.Context, c *app.RequestContext) {
 	var req usrpb.RegisterReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.Register(ctx, &req)
+	resp, err := svc.Register(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -83,15 +136,13 @@ func Register(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// Login .
-// @router /api/v1/auth/login [POST]
 func Login(ctx context.Context, c *app.RequestContext) {
 	var req usrpb.LoginReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.Login(ctx, &req)
+	resp, err := svc.Login(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -99,15 +150,13 @@ func Login(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// QuickLogin .
-// @router /api/v1/auth/quick-login [POST]
 func QuickLogin(ctx context.Context, c *app.RequestContext) {
 	var req usrpb.QuickLoginReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.QuickLogin(ctx, &req)
+	resp, err := svc.QuickLogin(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -115,15 +164,13 @@ func QuickLogin(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// GetMe .
-// @router /api/v1/auth/me [GET]
 func GetMe(ctx context.Context, c *app.RequestContext) {
 	claims := mw.GetClaims(c)
 	if claims == nil {
 		writeErr(c, errno.ErrUnauthorized)
 		return
 	}
-	resp, err := auctionSvc.GetMe(ctx, claims.UserID)
+	resp, err := svc.GetMe(ctx, claims.UserID)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -131,15 +178,13 @@ func GetMe(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// CreateProduct .
-// @router /api/v1/products [POST]
 func CreateProduct(ctx context.Context, c *app.RequestContext) {
 	var req aucpb.CreateProductReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.CreateProduct(ctx, &req)
+	resp, err := svc.CreateProduct(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -147,15 +192,13 @@ func CreateProduct(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// SaveRuleTemplate .
-// @router /api/v1/rule-templates [POST]
-func SaveRuleTemplate(ctx context.Context, c *app.RequestContext) {
-	var req aucpb.SaveTemplateReq
+func UpdateProduct(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.UpdateProductReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.SaveRuleTemplate(ctx, &req)
+	resp, err := svc.UpdateProduct(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -163,30 +206,67 @@ func SaveRuleTemplate(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// DeleteRuleTemplate .
-// @router /api/v1/rule-templates/:template_id [DELETE]
-func DeleteRuleTemplate(ctx context.Context, c *app.RequestContext) {
-	var req aucpb.TemplateIdReq
+func DeleteProduct(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.ProductIdReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	if err := auctionSvc.DeleteRuleTemplate(ctx, req.TemplateID); err != nil {
+	if err := svc.DeleteProduct(ctx, req.ProductID); err != nil {
 		writeErr(c, err)
 		return
 	}
 	c.JSON(consts.StatusOK, &apipb.SimpleResp{Ok: true})
 }
 
-// LaunchAuction .
-// @router /api/v1/auctions/launch [POST]
+func SaveRuleTemplate(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.SaveTemplateReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := svc.SaveRuleTemplate(ctx, &req)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func UpdateRuleTemplate(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.UpdateTemplateReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := svc.UpdateRuleTemplate(ctx, &req)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+func DeleteRuleTemplate(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.TemplateIdReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	if err := svc.DeleteRuleTemplate(ctx, req.TemplateID); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, &apipb.SimpleResp{Ok: true})
+}
+
 func LaunchAuction(ctx context.Context, c *app.RequestContext) {
 	var req aucpb.LaunchAuctionReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.LaunchAuction(ctx, &req)
+	resp, err := svc.LaunchAuction(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -194,15 +274,13 @@ func LaunchAuction(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// ForceEndAuction .
-// @router /api/v1/auctions/:auction_id/force-end [POST]
 func ForceEndAuction(ctx context.Context, c *app.RequestContext) {
 	var req aucpb.AuctionIdReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.ForceEndAuction(ctx, req.AuctionID)
+	resp, err := svc.ForceEndAuction(ctx, req.AuctionID)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -210,15 +288,13 @@ func ForceEndAuction(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// ToggleExplain .
-// @router /api/v1/auctions/:auction_id/explain [POST]
 func ToggleExplain(ctx context.Context, c *app.RequestContext) {
 	var req aucpb.AuctionIdReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.ToggleExplain(ctx, req.AuctionID)
+	resp, err := svc.ToggleExplain(ctx, req.AuctionID)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -226,15 +302,13 @@ func ToggleExplain(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PlaceBid .
-// @router /api/v1/auctions/:auction_id/bids [POST]
 func PlaceBid(ctx context.Context, c *app.RequestContext) {
 	var req bidpb.PlaceBidReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.PlaceBid(ctx, mw.GetClaims(c), &req)
+	resp, err := svc.PlaceBid(ctx, mw.GetClaims(c), &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -242,15 +316,13 @@ func PlaceBid(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PayOrder .
-// @router /api/v1/orders/:order_id/pay [POST]
 func PayOrder(ctx context.Context, c *app.RequestContext) {
 	var req ordpb.PayOrderReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.PayOrder(ctx, mw.GetClaims(c), &req)
+	resp, err := svc.PayOrder(ctx, mw.GetClaims(c), &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -258,15 +330,8 @@ func PayOrder(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// ResetDemo .
-// @router /api/v1/demo/reset [POST]
 func ResetDemo(ctx context.Context, c *app.RequestContext) {
-	var req apipb.EmptyReq
-	if err := c.BindAndValidate(&req); err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
-		return
-	}
-	resp, err := auctionSvc.ResetDemo(ctx)
+	resp, err := svc.ResetDemo(ctx)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -274,18 +339,14 @@ func ResetDemo(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// GetBotStatus .
-// @router /api/v1/bot/status [GET]
 func GetBotStatus(ctx context.Context, c *app.RequestContext) {
-	c.JSON(consts.StatusOK, auctionSvc.GetBotStatus())
+	c.JSON(consts.StatusOK, svc.GetBotStatus())
 }
 
-// StartBot .
-// @router /api/v1/bot/start [POST]
 func StartBot(ctx context.Context, c *app.RequestContext) {
 	var req apipb.StartBotReq
-	_ = c.Bind(&req)
-	resp, err := auctionSvc.StartBot(ctx, &req)
+	_ = c.BindAndValidate(&req)
+	resp, err := svc.StartBot(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -293,21 +354,17 @@ func StartBot(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// StopBot .
-// @router /api/v1/bot/stop [POST]
 func StopBot(ctx context.Context, c *app.RequestContext) {
-	c.JSON(consts.StatusOK, auctionSvc.StopBot())
+	c.JSON(consts.StatusOK, svc.StopBot())
 }
 
-// CreateUser .
-// @router /api/v1/users [POST]
 func CreateUser(ctx context.Context, c *app.RequestContext) {
 	var req usrpb.CreateUserReq
 	if err := c.BindAndValidate(&req); err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := auctionSvc.CreateUser(ctx, &req)
+	resp, err := svc.CreateUser(ctx, &req)
 	if err != nil {
 		writeErr(c, err)
 		return

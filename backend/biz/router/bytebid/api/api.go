@@ -21,22 +21,34 @@ func Register(r *server.Hertz) {
 		_api := root.Group("/api", _apiMw()...)
 		{
 			_v1 := _api.Group("/v1", _v1Mw()...)
+			_v1.GET("/auctions", append(_listauctionsMw(), api.ListAuctions)...)
+			_auctions := _v1.Group("/auctions", _auctionsMw()...)
+			_auctions.POST("/launch", append(_launchauctionMw(), api.LaunchAuction)...)
+			{
+				_auction_id := _auctions.Group("/:auction_id", _auction_idMw()...)
+				_auction_id.POST("/bids", append(_placebidMw(), api.PlaceBid)...)
+				_auction_id.POST("/explain", append(_toggleexplainMw(), api.ToggleExplain)...)
+				_auction_id.POST("/force-end", append(_forceendauctionMw(), api.ForceEndAuction)...)
+			}
+			_v1.GET("/bids", append(_listbidsMw(), api.ListBids)...)
+			_v1.GET("/feed", append(_listfeedMw(), api.ListFeed)...)
+			_v1.GET("/orders", append(_listordersMw(), api.ListOrders)...)
+			_orders := _v1.Group("/orders", _ordersMw()...)
+			{
+				_order_id := _orders.Group("/:order_id", _order_idMw()...)
+				_order_id.POST("/pay", append(_payorderMw(), api.PayOrder)...)
+			}
+			_v1.GET("/products", append(_listproductsMw(), api.ListProducts)...)
+			_products := _v1.Group("/products", _productsMw()...)
+			_products.DELETE("/:product_id", append(_deleteproductMw(), api.DeleteProduct)...)
+			_products.PUT("/:product_id", append(_updateproductMw(), api.UpdateProduct)...)
 			_v1.POST("/products", append(_createproductMw(), api.CreateProduct)...)
-			_v1.POST("/rule-templates", append(_saveruletemplateMw(), api.SaveRuleTemplate)...)
+			_v1.GET("/rule-templates", append(_listruletemplatesMw(), api.ListRuleTemplates)...)
 			_rule_templates := _v1.Group("/rule-templates", _rule_templatesMw()...)
 			_rule_templates.DELETE("/:template_id", append(_deleteruletemplateMw(), api.DeleteRuleTemplate)...)
-			_v1.GET("/snapshot", append(_getsnapshotMw(), api.GetSnapshot)...)
+			_rule_templates.PUT("/:template_id", append(_updateruletemplateMw(), api.UpdateRuleTemplate)...)
+			_v1.POST("/rule-templates", append(_saveruletemplateMw(), api.SaveRuleTemplate)...)
 			_v1.POST("/users", append(_createuserMw(), api.CreateUser)...)
-			{
-				_auctions := _v1.Group("/auctions", _auctionsMw()...)
-				_auctions.POST("/launch", append(_launchauctionMw(), api.LaunchAuction)...)
-				{
-					_auction_id := _auctions.Group("/:auction_id", _auction_idMw()...)
-					_auction_id.POST("/bids", append(_placebidMw(), api.PlaceBid)...)
-					_auction_id.POST("/explain", append(_toggleexplainMw(), api.ToggleExplain)...)
-					_auction_id.POST("/force-end", append(_forceendauctionMw(), api.ForceEndAuction)...)
-				}
-			}
 			{
 				_auth := _v1.Group("/auth", _authMw()...)
 				_auth.GET("/accounts", append(_listdemoaccountsMw(), api.ListDemoAccounts)...)
@@ -54,13 +66,6 @@ func Register(r *server.Hertz) {
 			{
 				_demo := _v1.Group("/demo", _demoMw()...)
 				_demo.POST("/reset", append(_resetdemoMw(), api.ResetDemo)...)
-			}
-			{
-				_orders := _v1.Group("/orders", _ordersMw()...)
-				{
-					_order_id := _orders.Group("/:order_id", _order_idMw()...)
-					_order_id.POST("/pay", append(_payorderMw(), api.PayOrder)...)
-				}
 			}
 		}
 	}

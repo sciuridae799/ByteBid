@@ -12,8 +12,8 @@ export const options = {
 };
 
 export default function () {
-  const res = http.get(`${BASE}/api/v1/snapshot`, {
-    tags: { name: 'GET /api/v1/snapshot' },
+  const res = http.get(`${BASE}/api/v1/auctions`, {
+    tags: { name: 'GET /api/v1/auctions' },
   });
   check(res, {
     'status 200': (r) => r.status === 200,

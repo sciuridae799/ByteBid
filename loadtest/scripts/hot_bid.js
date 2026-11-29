@@ -38,8 +38,8 @@ export function setup() {
   }
 
   // 2. Ensure there is an active LIVE auction
-  let snap = http.get(`${BASE}/api/v1/snapshot`).json();
-  let live = (snap.auctions || []).find((a) => a.status === 'LIVE');
+  let aucResp = http.get(`${BASE}/api/v1/auctions`).json();
+  let live = (aucResp.auctions || []).find((a) => a.status === 'LIVE');
   if (!live) {
     const mRes = http.post(
       `${BASE}/api/v1/auth/login`,
@@ -47,7 +47,8 @@ export function setup() {
       { headers: { 'Content-Type': 'application/json' } }
     );
     const mToken = mRes.status === 200 ? mRes.json().token : '';
-    const prodId = (snap.products && snap.products[0] && snap.products[0].id) || 'prod_jade_01';
+    const prodResp = http.get(`${BASE}/api/v1/products`).json();
+    const prodId = (prodResp.products && prodResp.products[0] && prodResp.products[0].id) || 'prod_jade_01';
     const launchRes = http.post(
       `${BASE}/api/v1/auctions/launch`,
       JSON.stringify({
@@ -72,8 +73,8 @@ export function setup() {
     if (launchRes.status === 200) {
       live = launchRes.json();
     } else {
-      snap = http.get(`${BASE}/api/v1/snapshot`).json();
-      live = (snap.auctions || []).find((a) => a.status === 'LIVE');
+      aucResp = http.get(`${BASE}/api/v1/auctions`).json();
+      live = (aucResp.auctions || []).find((a) => a.status === 'LIVE');
     }
   }
   return {

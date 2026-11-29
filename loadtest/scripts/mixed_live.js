@@ -26,8 +26,8 @@ export function setup() {
       if (acc.token) tokens.push(acc.token);
     }
   }
-  const snap = http.get(`${BASE}/api/v1/snapshot`).json();
-  const live = (snap.auctions || []).find((a) => a.status === 'LIVE');
+  const aucResp = http.get(`${BASE}/api/v1/auctions`).json();
+  const live = (aucResp.auctions || []).find((a) => a.status === 'LIVE');
   return {
     tokens,
     auctionId: live ? live.id : '',
@@ -62,8 +62,8 @@ export default function (data) {
     check(res, { 'bid http 200': (r) => r.status === 200 });
     sleep(0.15);
   } else {
-    const res = http.get(`${BASE}/api/v1/snapshot`, {
-      tags: { name: 'GET /api/v1/snapshot' },
+    const res = http.get(`${BASE}/api/v1/auctions`, {
+      tags: { name: 'GET /api/v1/auctions' },
     });
     check(res, { 'snapshot 200': (r) => r.status === 200 });
     sleep(0.1);

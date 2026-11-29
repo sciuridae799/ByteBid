@@ -32,7 +32,7 @@ export function ProductArtwork({
   className = '',
 }: ProductArtworkProps) {
   const { visual } = product
-  const imgSrc = MOTIF_IMAGE_MAP[visual.motif]
+  const imgSrc = product.imageUrl || MOTIF_IMAGE_MAP[visual.motif]
   const [imgFailed, setImgFailed] = useState(false)
   useEffect(() => {
     setImgFailed(false)
