@@ -75,6 +75,7 @@ export function ConsolePage() {
   const [productCategory, setProductCategory] = useState('全部')
   const [showMobilePreview, setShowMobilePreview] = useState(false)
   const [inspectAuctionId, setInspectAuctionId] = useState<string | null>(null)
+  const [selectedAuctionId, setSelectedAuctionId] = useState<string | null>(null)
 
   const liveAuction = useMemo(
     () => auctions.find((a) => a.status === 'LIVE') ?? null,
@@ -92,22 +93,47 @@ export function ConsolePage() {
     ? orders.find((o) => o.auctionId === inspectAuction.id)
     : undefined
 
-  // Real state-driven active step (0..4)
+  const consoleRows = useMemo(() => {
+    const orderWeight = { LIVE: 0, PREVIEW: 1, SOLD: 2, UNSOLD: 3 }
+    return [...auctions].sort((a, b) => orderWeight[a.status] - orderWeight[b.status])
+  }, [auctions])
+
+  const selectedAuction = useMemo(() => {
+    if (selectedAuctionId) {
+      const found = consoleRows.find((a) => a.id === selectedAuctionId)
+      if (found) return found
+    }
+    return liveAuction ?? consoleRows[0] ?? null
+  }, [consoleRows, liveAuction, selectedAuctionId])
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedAuction?.productId) ?? null,
+    [products, selectedAuction],
+  )
+
+  const selectedOrder = useMemo(
+    () => (selectedAuction ? orders.find((o) => o.auctionId === selectedAuction.id) ?? null : null),
+    [orders, selectedAuction],
+  )
+
+  // Selected-auction-driven lifecycle step: 0..4 active, 5 = all completed
   const activeStepIdx = useMemo(() => {
-    if (liveAuction) return liveAuction.bidCount > 0 ? 3 : 2
-    if (orders.some((o) => o.status === 'PENDING_PAY')) return 4
-    return 1
-  }, [liveAuction, orders])
+    if (!selectedAuction) return 0
+    if (selectedAuction.status === 'PREVIEW') return 1
+    if (selectedAuction.status === 'LIVE') return selectedAuction.bidCount > 0 ? 3 : 2
+    if (selectedAuction.status === 'SOLD') {
+      if (selectedOrder?.status === 'PAID') return 5
+      return 4
+    }
+    return 4
+  }, [selectedAuction, selectedOrder])
 
   const totalGmv = orders.reduce((acc, o) => acc + o.finalPrice, 0)
   const paidOrdersCount = orders.filter((o) => o.status === 'PAID').length
   const pendingOrders = orders.filter((o) => o.status === 'PENDING_PAY').length
   const totalExtends = auctions.reduce((acc, a) => acc + a.extendedCount, 0)
 
-  const consoleRows = useMemo(() => {
-    const orderWeight = { LIVE: 0, PREVIEW: 1, SOLD: 2, UNSOLD: 3 }
-    return [...auctions].sort((a, b) => orderWeight[a.status] - orderWeight[b.status])
-  }, [auctions])
+
 
   const productCategories = useMemo(() => {
     const cats = Array.from(new Set(products.map((p) => p.category).filter(Boolean)))
@@ -242,43 +268,80 @@ export function ConsolePage() {
 
         {/* Main Workspace */}
         <main className="min-w-0 flex-1 p-4 sm:p-5 space-y-4">
-          {/* Live State-Driven 5-Step Progress Strip */}
-          <div className="hidden md:flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
-            {STEPS.map((label, i) => {
-              const isDone = i < activeStepIdx
-              const isCurrent = i === activeStepIdx
-              return (
-                <div key={label} className="flex items-center gap-2 whitespace-nowrap">
-                  <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                      isDone
-                        ? 'bg-emerald-500 text-white'
-                        : isCurrent
-                          ? 'bg-[#1664FF] text-white ring-4 ring-blue-100'
-                          : 'bg-slate-100 text-slate-400'
-                    }`}
-                  >
-                    {isDone ? <Check className="h-3 w-3" /> : i + 1}
+          {/* Selected-Product Lifecycle 5-Step Progress Strip */}
+          <div className="hidden md:block rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                  当前选中商品进度
+                </span>
+                <span className="truncate font-bold text-slate-900">
+                  {selectedProduct?.title ?? '暂无拍品'}
+                </span>
+                {selectedAuction && <AuctionStatusBadge status={selectedAuction.status} />}
+                {selectedAuction?.status === 'SOLD' && selectedOrder?.status === 'PAID' && (
+                  <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    已支付履约
                   </span>
-                  <span
-                    className={
-                      isCurrent
-                        ? 'font-bold text-[#1664FF]'
-                        : isDone
-                          ? 'font-medium text-slate-700'
-                          : 'text-slate-400'
-                    }
-                  >
-                    {label}
+                )}
+                {selectedAuction?.status === 'SOLD' && selectedOrder?.status === 'PENDING_PAY' && (
+                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                    待买家支付
                   </span>
-                  {i < STEPS.length - 1 && (
-                    <span className={`ml-1.5 text-xs ${isDone ? 'text-emerald-400' : 'text-slate-200'}`}>
-                      ──
+                )}
+                {selectedAuction?.status === 'UNSOLD' && (
+                  <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                    已流拍 · 可再次开拍
+                  </span>
+                )}
+              </div>
+              <span className="shrink-0 text-[11px] text-slate-400">
+                点击下方任意拍品行切换查看进度
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between">
+              {STEPS.map((label, i) => {
+                const isUnsoldEnd = selectedAuction?.status === 'UNSOLD' && i === 4
+                const isDone = !isUnsoldEnd && i < activeStepIdx
+                const isCurrent = !isUnsoldEnd && i === activeStepIdx
+                return (
+                  <div key={label} className="flex items-center gap-2 whitespace-nowrap">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
+                        isUnsoldEnd
+                          ? 'bg-orange-500 text-white ring-4 ring-orange-100'
+                          : isDone
+                            ? 'bg-emerald-500 text-white'
+                            : isCurrent
+                              ? 'bg-[#1664FF] text-white ring-4 ring-blue-100'
+                              : 'bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {isDone ? <Check className="h-3 w-3" /> : i + 1}
                     </span>
-                  )}
-                </div>
-              )
-            })}
+                    <span
+                      className={
+                        isUnsoldEnd
+                          ? 'font-bold text-orange-600'
+                          : isCurrent
+                            ? 'font-bold text-[#1664FF]'
+                            : isDone
+                              ? 'font-medium text-slate-700'
+                              : 'text-slate-400'
+                      }
+                    >
+                      {isUnsoldEnd ? '本场已流拍' : label}
+                    </span>
+                    {i < STEPS.length - 1 && (
+                      <span className={`ml-1.5 text-xs ${isDone ? 'text-emerald-400' : 'text-slate-200'}`}>
+                        ──
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
           </div>
 
           {tab === 'live_console' && (
@@ -390,7 +453,7 @@ export function ConsolePage() {
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">直播竞拍商品列表</h2>
                       <p className="text-xs text-slate-500">
-                        共 {consoleRows.length} 件 · 点击「开始竞拍」在右侧抽屉快速配置开拍
+                        共 {consoleRows.length} 件 · 点击任意商品行可在上方查看进度 · 点击「开始竞拍」快速配置开拍
                       </p>
                     </div>
                     <button
@@ -413,7 +476,14 @@ export function ConsolePage() {
                       return (
                         <div
                           key={a.id}
-                          className={`p-3.5 space-y-2.5 ${a.status === 'LIVE' ? 'bg-blue-50/40' : ''}`}
+                          onClick={() => setSelectedAuctionId(a.id)}
+                          className={`p-3.5 space-y-2.5 cursor-pointer transition-colors ${
+                            selectedAuction?.id === a.id
+                              ? 'bg-blue-50/70'
+                              : a.status === 'LIVE'
+                                ? 'bg-rose-50/30'
+                                : ''
+                          }`}
                         >
                           <div className="flex gap-3">
                             <ProductArtwork product={prod} size="sm" showAuctionTag />
@@ -436,7 +506,7 @@ export function ConsolePage() {
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                             {a.status === 'LIVE' ? (
                               <>
                                 <button
@@ -503,7 +573,14 @@ export function ConsolePage() {
                           return (
                             <tr
                               key={a.id}
-                              className={a.status === 'LIVE' ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'}
+                              onClick={() => setSelectedAuctionId(a.id)}
+                              className={`cursor-pointer transition-colors ${
+                                selectedAuction?.id === a.id
+                                  ? 'bg-blue-50/70 ring-1 ring-inset ring-blue-200'
+                                  : a.status === 'LIVE'
+                                    ? 'bg-rose-50/30 hover:bg-rose-50/50'
+                                    : 'hover:bg-slate-50/80'
+                              }`}
                             >
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-2.5">
@@ -561,7 +638,7 @@ export function ConsolePage() {
                                 </div>
                               </td>
 
-                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                                 <div className="inline-flex items-center justify-end gap-1.5">
                                   {a.status === 'LIVE' ? (
                                     <>
