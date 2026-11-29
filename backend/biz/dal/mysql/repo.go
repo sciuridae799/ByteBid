@@ -198,17 +198,25 @@ func (r *Repo) MarkOrderPaid(ctx context.Context, id, address string, paidAt int
 	if address != "" {
 		updates["address"] = address
 	}
-	if err := r.db.WithContext(ctx).Model(&OrderRow{}).Where("id = ? AND status = ?", id, "PENDING_PAY").Updates(updates).Error; err != nil {
+	if err := r.db.WithContext(ctx).Model(&OrderRow{}).Where("id = ? AND status = ? AND pay_deadline_at >= ?", id, "PENDING_PAY", paidAt).Updates(updates).Error; err != nil {
 		return nil, err
 	}
 	return r.GetOrder(ctx, id)
 }
 
-func (r *Repo) CancelExpiredOrders(ctx context.Context, nowMs int64) (int64, error) {
-	res := r.db.WithContext(ctx).Model(&OrderRow{}).
+func (r *Repo) CancelExpiredOrders(ctx context.Context, nowMs int64) ([]string, error) {
+	var ids []string
+	if err := r.db.WithContext(ctx).Model(&OrderRow{}).
 		Where("status = ? AND pay_deadline_at < ?", "PENDING_PAY", nowMs).
-		Update("status", "CANCELLED")
-	return res.RowsAffected, res.Error
+		Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	if err := r.db.WithContext(ctx).Model(&OrderRow{}).
+		Where("id IN ? AND status = ?", ids, "PENDING_PAY").
+		Update("status", "CANCELLED").Error; err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func (r *Repo) CreateUser(ctx context.Context, u *DemoUserRow) error {

@@ -199,8 +199,9 @@ func (r *Runner) runOrderTimeoutReaper(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if n, err := r.repo.CancelExpiredOrders(ctx, time.Now().UnixMilli()); err == nil && n > 0 {
-				slog.Info("cancelled expired unpaid orders", "count", n)
+			if ids, err := r.repo.CancelExpiredOrders(ctx, time.Now().UnixMilli()); err == nil && len(ids) > 0 {
+				_ = r.redis.PublishEvent(ctx, map[string]any{"type": "ORDER_CANCELLED", "orderIds": ids})
+				slog.Info("cancelled expired unpaid orders", "count", len(ids))
 			}
 		}
 	}

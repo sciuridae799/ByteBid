@@ -236,6 +236,12 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         set((s) => ({
           orders: s.orders.map((o) => (o.id === paid.id ? paid : o)),
         }))
+      } else if (event.type === 'ORDER_CANCELLED') {
+        const cancelled = new Set(event.orderIds)
+        set((s) => ({
+          orders: s.orders.map((o) => (cancelled.has(o.id) ? { ...o, status: 'CANCELLED' } : o)),
+          winOrderModal: s.winOrderModal && cancelled.has(s.winOrderModal.id) ? null : s.winOrderModal,
+        }))
       } else if (event.type === 'BOT_STATUS') {
         set({ botStatus: event.botStatus })
       }

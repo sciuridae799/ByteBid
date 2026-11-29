@@ -1,4 +1,4 @@
-import { Clock, CheckCircle2, ShoppingBag } from 'lucide-react'
+import { Clock, CheckCircle2, ShoppingBag, XCircle } from 'lucide-react'
 import type { OrderItem } from '@/types/auction'
 import { OrderStatusBadge } from '@/components/common/StatusBadge'
 import { formatCountdown, formatDateTime, formatYuan } from '@/utils/format'
@@ -78,10 +78,15 @@ export function OrdersPanel({ orders, nowMs }: OrdersPanelProps) {
                   <Clock className="h-3 w-3" />
                   <span className="tabular-nums">去支付 {formatCountdown(remainingMs)}</span>
                 </button>
-              ) : (
+              ) : order.status === 'PAID' ? (
                 <span className="inline-flex items-center gap-1 text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   已完成支付
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-white/40">
+                  <XCircle className="h-3.5 w-3.5" />
+                  已超时关闭
                 </span>
               )}
             </div>

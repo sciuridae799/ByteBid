@@ -189,4 +189,5 @@ export type WsEvent =
   | { type: 'AUCTION_UPDATED'; auction: AuctionSession }
   | { type: 'AUCTION_ENDED'; auction: AuctionSession; order?: OrderItem }
   | { type: 'ORDER_PAID'; order: OrderItem }
+  | { type: 'ORDER_CANCELLED'; orderIds: string[] }
   | { type: 'BOT_STATUS'; botStatus: BotStatus }
