@@ -37,15 +37,15 @@ export function WinModal() {
           >
             <X className="h-4 w-4" />
           </button>
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-t-2xl sm:rounded-2xl bg-white/20 backdrop-blur-md shadow-inner">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md shadow-inner">
             <Gavel className="h-7 w-7 text-amber-100" />
           </div>
           <h2 className="text-xl font-extrabold tracking-tight">恭喜竞拍成功！</h2>
           <p className="mt-1 text-xs text-white/90">已为您锁定中拍商品，请及时确认收货地址并完成支付</p>
         </div>
 
-        <div className="p-6 space-y-4">
-          <div className="rounded-2xl bg-zinc-50 p-0 sm:p-4 border border-zinc-100">
+        <div className="p-5 sm:p-6 space-y-4 safe-pb">
+          <div className="rounded-2xl bg-zinc-50 p-4 border border-zinc-100">
             <div className="text-sm font-semibold text-zinc-900">{order.productTitle}</div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xs text-zinc-500">落槌成交价（默认包邮）</span>

@@ -61,7 +61,7 @@ export function ProductArtwork({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/75" />
 
         {/* Centered Gallery Showcase (safe zone well above bottom HUD) */}
-        <div className="relative z-10 flex flex-col items-center text-center px-4 sm:px-6 pt-28 sm:pt-20 lg:pt-16 pb-10 sm:pb-44 lg:pb-48">
+        <div className="relative z-10 flex flex-col items-center text-center px-4 sm:px-6 pt-24 sm:pt-20 lg:pt-16 pb-10 sm:pb-44 lg:pb-48">
           <div className="group relative mb-3.5 sm:mb-5">
             <div
               className="pointer-events-none absolute -inset-3 rounded-[28px] blur-2xl opacity-35 transition-opacity group-hover:opacity-50"

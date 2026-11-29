@@ -117,7 +117,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs text-white/55">
+            <div className="flex items-center gap-2 text-xs text-white/70">
               <span>{auction.bidCount > 0 ? '当前最高价' : '起拍价'}</span>
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80">
                 {auction.bidCount} 次出价
@@ -132,7 +132,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           </div>
 
           <div className="text-right">
-            <div className="text-[11px] text-white/50">
+            <div className="text-[11px] text-white/65">
               {isLive ? '距结拍剩余' : '场次状态'}
             </div>
             <div
@@ -161,10 +161,10 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
                 </strong>
               </span>
             ) : (
-              <span className="text-white/45">暂无人出价，抢占首拍</span>
+              <span className="text-white/60">暂无人出价，抢占首拍</span>
             )}
           </div>
-          <div className="text-[11px] text-white/50">
+          <div className="text-[11px] text-white/65">
             {auction.rule.incrementMode === 'RULE_BASED'
               ? `阶梯加价 +${formatYuan(step)}`
               : `固定加价 +${formatYuan(step)}`}
@@ -200,7 +200,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
             <Minus className="h-4 w-4" />
           </button>
           <div className="text-center">
-            <div className="text-[10px] text-white/45">我的出价（最低 {formatYuan(minBid)}）</div>
+            <div className="text-[11px] text-white/60">我的出价（最低 {formatYuan(minBid)}）</div>
             <div className="tabular-nums text-xl font-bold text-white">{formatYuan(bidAmount)}</div>
           </div>
           <button
@@ -276,7 +276,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           )}
         </button>
 
-        <div className="flex items-center justify-center gap-3 text-[11px] text-white/45">
+        <div className="flex items-center justify-center gap-3 text-[11px] text-white/60">
           {product.serviceTags.slice(0, 3).map((tag) => (
             <span key={tag} className="inline-flex items-center gap-1">
               <span className="h-1 w-1 rounded-full bg-white/35" />

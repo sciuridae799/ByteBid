@@ -141,7 +141,7 @@ export function HistoryRecordsTab({
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         {product && <ProductArtwork product={product} size="xs" showAuctionTag />}
-                        <div className="min-w-0 max-w-[200px]">
+                        <div className="min-w-0 max-w-[260px] 2xl:max-w-[320px]">
                           <div className="truncate font-semibold text-slate-900">
                             {product?.title ?? a.productId}
                           </div>

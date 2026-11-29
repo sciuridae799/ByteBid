@@ -63,7 +63,7 @@ export function TopNavBar() {
             : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
-      <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6">
+      <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-2 md:gap-3 px-3 md:px-6">
         {/* LEFT: Brand Logo + ByteBid + CN/BOE Switcher */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 justify-self-start">
           <Link to="/live" className="flex shrink-0 items-center gap-2.5 group">
@@ -167,7 +167,7 @@ export function TopNavBar() {
         >
           <Link
             to="/live"
-            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
               isLive
                 ? 'bg-[#FE2C55] text-white shadow-sm font-semibold'
                 : isDark
@@ -180,7 +180,7 @@ export function TopNavBar() {
           </Link>
           <Link
             to="/console"
-            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
               !isLive && !isLab
                 ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
                 : isDark
@@ -193,7 +193,7 @@ export function TopNavBar() {
           </Link>
           <Link
             to="/lab"
-            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
               isLab
                 ? 'bg-emerald-600 text-white shadow-sm font-semibold'
                 : isDark
@@ -207,10 +207,10 @@ export function TopNavBar() {
         </nav>
 
         {/* RIGHT: Mobile Switcher + Uniform-Height WS Status + Auth Pill */}
-        <div className="flex shrink-0 items-center justify-self-end gap-2.5">
+        <div className="flex shrink-0 items-center justify-self-end gap-1.5 md:gap-2.5">
 
           <span
-            className={`hidden sm:inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
+            className={`hidden md:inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
               wsState === 'connected'
                 ? isDark
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/20'
@@ -341,7 +341,7 @@ export function TopNavBar() {
             <button
               type="button"
               onClick={() => openAuthModal({ preferRole: isLive ? 'BUYER' : 'MERCHANT' })}
-              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-all cursor-pointer ${
+              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 md:px-3.5 text-xs font-bold transition-all cursor-pointer ${
                 isLab
                   ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                   : isLive

@@ -291,7 +291,7 @@ export function ConsolePage() {
                       className={`h-4 w-4 ${liveAuction ? 'text-[#FE2C55] animate-pulse' : 'text-slate-300'}`}
                     />
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1.5 flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2">
                     <span className="tabular-nums text-xl font-extrabold text-slate-900">
                       {liveAuction ? formatYuan(liveAuction.currentPrice) : '待开拍'}
                     </span>
@@ -308,7 +308,7 @@ export function ConsolePage() {
                     <span className="font-medium">累计出价次数</span>
                     <Gavel className="h-4 w-4 text-[#1664FF]" />
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1.5 flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2">
                     <span className="tabular-nums text-xl font-extrabold text-slate-900">
                       {bids.length}
                     </span>
@@ -323,7 +323,7 @@ export function ConsolePage() {
                     <span className="font-medium">成交总金额</span>
                     <TrendingUp className="h-4 w-4 text-emerald-500" />
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1.5 flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2">
                     <span className="tabular-nums text-xl font-extrabold text-slate-900">
                       {formatYuan(totalGmv)}
                     </span>
@@ -338,7 +338,7 @@ export function ConsolePage() {
                     <span className="font-medium">待买家支付</span>
                     <Clock className={`h-4 w-4 ${pendingOrders > 0 ? 'text-amber-500' : 'text-slate-300'}`} />
                   </div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
+                  <div className="mt-1.5 flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2">
                     <span className="tabular-nums text-xl font-extrabold text-slate-900">
                       {pendingOrders} 笔
                     </span>
@@ -492,6 +492,8 @@ export function ConsolePage() {
                     <PhonePreview
                       auction={liveAuction}
                       product={liveProduct}
+                      previewAuction={selectedAuction}
+                      previewProduct={selectedProduct}
                       feed={feed}
                       nowMs={now}
                     />
@@ -503,7 +505,7 @@ export function ConsolePage() {
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">直播竞拍商品列表</h2>
                       <p className="text-xs text-slate-500">
-                        共 {consoleRows.length} 件 · 点击任意商品行可在上方查看进度 · 点击「开始竞拍」快速配置开拍
+                        共 {consoleRows.length} 件<span className="hidden md:inline"> · 点击任意商品行可在上方查看进度</span> · 点击「开始竞拍」快速配置开拍
                       </p>
                     </div>
                     <button
@@ -635,7 +637,7 @@ export function ConsolePage() {
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-2.5">
                                   <ProductArtwork product={prod} size="xs" showAuctionTag />
-                                  <div className="min-w-0 max-w-[180px] 2xl:max-w-[230px]">
+                                  <div className="min-w-0 max-w-[240px] 2xl:max-w-[300px]">
                                     <div className="flex items-center gap-1.5">
                                       {a.isExplaining && (
                                         <span className="shrink-0 whitespace-nowrap rounded bg-[#FE2C55] px-1.5 py-0.5 text-[10px] font-semibold text-white">

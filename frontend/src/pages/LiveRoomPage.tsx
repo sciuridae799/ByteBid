@@ -81,7 +81,7 @@ export function LiveRoomPage() {
     <div className="bg-[#0b0d13] text-white lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden">
       <div className="mx-auto grid max-w-[1600px] grid-cols-1 lg:grid-cols-[1fr_416px] lg:h-full">
         {/* LEFT: Full-bleed Immersive Douyin Live Stage */}
-        <section className="relative flex min-h-[430px] sm:min-h-0 sm:h-[580px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
+        <section className="relative flex min-h-[410px] sm:min-h-0 sm:h-[580px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
           {activeProduct ? (
             <ProductArtwork product={activeProduct} size="stage" className="absolute inset-0 h-full w-full" />
           ) : (
@@ -121,6 +121,12 @@ export function LiveRoomPage() {
 
               <div className="flex items-center gap-2">
                 {activeAuction && <AuctionStatusBadge status={activeAuction.status} dark />}
+                {liveAuction && liveAuction.isExplaining && activeAuction?.id === liveAuction.id && (
+                  <span className="sm:hidden inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#FE2C55]/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                    <Radio className="h-3 w-3 animate-pulse" />
+                    讲解中
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md border border-white/15 tabular-nums">
                   <Eye className="h-3.5 w-3.5 text-white/75" />
                   {activeAuction?.viewerCount ?? 128} 围观
@@ -129,7 +135,7 @@ export function LiveRoomPage() {
             </div>
 
             {isUrgent && (
-              <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FE2C55] to-orange-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg shadow-rose-600/30 animate-pulse">
+              <div className="hidden sm:flex mx-auto max-w-md items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FE2C55] to-orange-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg shadow-rose-600/30 animate-pulse">
                 <Clock className="h-3.5 w-3.5" />
                 距竞拍还有 {remainingSec} 秒结束，抓紧出价！
               </div>
@@ -154,8 +160,14 @@ export function LiveRoomPage() {
             )}
           </div>
 
-          {/* Bottom HUD: High-Contrast Danmaku Left + Floating Douyin ExplainCard Right */}
-          <div className="relative z-20 mt-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-4 sm:p-5 bg-gradient-to-t from-black/85 via-black/40 to-transparent">
+          {/* Bottom HUD: Mobile Urgent Banner + Desktop Danmaku Left & Floating ExplainCard Right */}
+          <div className="relative z-20 mt-auto flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 px-4 pb-3 pt-2 sm:p-5 bg-gradient-to-t from-black/85 via-black/35 to-transparent">
+            {isUrgent && (
+              <div className="sm:hidden mx-auto flex w-full max-w-xs items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#FE2C55] to-orange-500 px-3.5 py-1.5 text-[11px] font-bold text-white shadow-lg shadow-rose-600/30 animate-pulse">
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                距竞拍还有 {remainingSec} 秒结束，抓紧出价！
+              </div>
+            )}
             <div className="hidden sm:block max-w-sm space-y-1.5">
               {feed.slice(0, 4).reverse().map((ev) => (
                 <div
@@ -182,7 +194,7 @@ export function LiveRoomPage() {
             </div>
 
             {liveAuction && liveProduct && liveAuction.isExplaining && (
-              <div className="w-full sm:w-auto flex justify-end sm:self-end">
+              <div className="hidden sm:flex sm:w-auto justify-end sm:self-end">
                 <ExplainCard
                   auction={liveAuction}
                   product={liveProduct}
