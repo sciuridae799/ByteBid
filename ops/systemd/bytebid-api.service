@@ -1,5 +1,5 @@
 [Unit]
-Description=ByteBid Go Hertz Auction API & Worker Service
+Description=ByteBid Go Hertz Auction API & Worker Service (PROD)
 After=network-online.target mysql.service redis-server.service
 Wants=mysql.service redis-server.service
 
@@ -9,7 +9,11 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu/bytebid/backend
 EnvironmentFile=/home/ubuntu/.auction-infra.env
-ExecStart=/home/ubuntu/bytebid/backend/bin/bytebid-api -config /home/ubuntu/bytebid/backend/configs/config.yaml
+Environment=BYTEBID_ENV=prod
+Environment=REDIS_DB=0
+Environment=REDIS_KEY_PREFIX=prod:
+Environment=BYTEBID_LOG_FILE=/var/log/auction/prod.log
+ExecStart=/home/ubuntu/bytebid/backend/bin/bytebid-api -config /home/ubuntu/bytebid/backend/configs/config.prod.yaml
 Restart=always
 RestartSec=3
 LimitNOFILE=65535

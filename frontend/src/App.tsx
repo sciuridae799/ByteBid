@@ -16,6 +16,9 @@ export default function App() {
   const initSession = useSessionStore((s) => s.initSession)
 
   useEffect(() => {
+    if (import.meta.env.VITE_APP_ENV === 'boe') {
+      document.title = '[BOE] ByteBid · 抖音商城实时竞拍'
+    }
     void initSession()
     let cleanup: (() => void) | undefined
     void init().then((fn) => {

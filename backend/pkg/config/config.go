@@ -4,11 +4,16 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
+	Env           string `yaml:"env"`             // prod | boe
+	AutoSeed      bool   `yaml:"auto_seed"`       // true for boe, false for prod
+	LabTargetBase string `yaml:"lab_target_base"` // e.g. http://118.145.147.65 or http://118.145.147.65:8000
+
 	Server struct {
 		Host        string `yaml:"host"`
 		Port        int    `yaml:"port"`
@@ -37,11 +42,12 @@ type Config struct {
 	} `yaml:"mysql"`
 
 	Redis struct {
-		Host     string `yaml:"host"`
-		Port     int    `yaml:"port"`
-		Password string `yaml:"password"`
-		DB       int    `yaml:"db"`
-		PoolSize int    `yaml:"pool_size"`
+		Host      string `yaml:"host"`
+		Port      int    `yaml:"port"`
+		Password  string `yaml:"password"`
+		DB        int    `yaml:"db"`
+		PoolSize  int    `yaml:"pool_size"`
+		KeyPrefix string `yaml:"key_prefix"`
 	} `yaml:"redis"`
 }
 
@@ -55,11 +61,22 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse config yaml: %w", err)
 	}
 
+	if cfg.Env == "" {
+		cfg.Env = "prod"
+	}
 	if cfg.JWT.ExpireHours <= 0 {
 		cfg.JWT.ExpireHours = 24
 	}
+	if cfg.LabTargetBase == "" {
+		if cfg.Env == "boe" {
+			cfg.LabTargetBase = "http://118.145.147.65:8000"
+		} else {
+			cfg.LabTargetBase = "http://118.145.147.65"
+		}
+	}
 
-	// Environment variable overrides (sourced from /home/ubuntu/.auction-infra.env)
+	// Environment variable overrides
+	overrideStr(&cfg.Env, "BYTEBID_ENV")
 	overrideStr(&cfg.MySQL.Host, "MYSQL_HOST")
 	overrideInt(&cfg.MySQL.Port, "MYSQL_PORT")
 	overrideStr(&cfg.MySQL.Database, "MYSQL_DATABASE")
@@ -69,9 +86,15 @@ func Load(path string) (*Config, error) {
 	overrideStr(&cfg.Redis.Host, "REDIS_HOST")
 	overrideInt(&cfg.Redis.Port, "REDIS_PORT")
 	overrideStr(&cfg.Redis.Password, "REDIS_PASSWORD")
+	overrideInt(&cfg.Redis.DB, "REDIS_DB")
+	overrideStr(&cfg.Redis.KeyPrefix, "REDIS_KEY_PREFIX")
 
 	overrideStr(&cfg.JWT.Secret, "JWT_SECRET")
 	overrideStr(&cfg.Log.File, "BYTEBID_LOG_FILE")
+
+	if cfg.Redis.KeyPrefix == "" {
+		cfg.Redis.KeyPrefix = strings.ToLower(cfg.Env) + ":"
+	}
 	return &cfg, nil
 }
 

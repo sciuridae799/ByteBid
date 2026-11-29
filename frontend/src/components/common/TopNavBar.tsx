@@ -21,6 +21,7 @@ export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
   const isLab = pathname.startsWith('/lab')
+  const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const isDark = isLive || isLab
 
   const { currentUser, demoAccounts, openAuthModal, quickLogin, logout } = useSessionStore()
@@ -67,6 +68,11 @@ export function TopNavBar() {
             </div>
             <div className="flex items-center gap-1.5 whitespace-nowrap text-sm font-bold tracking-tight">
               <span>ByteBid</span>
+              {isBOE && (
+                <span className="rounded-md border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-400">
+                  BOE 线下
+                </span>
+              )}
               <span
                 className={`hidden md:inline rounded px-1.5 py-0.5 text-[10px] font-medium ${
                   isLab

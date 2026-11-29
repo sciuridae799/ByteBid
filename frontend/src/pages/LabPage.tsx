@@ -69,6 +69,7 @@ const VU_PRESETS = [10, 30, 50, 100, 200]
 const DURATION_PRESETS = [15, 30, 60]
 
 export function LabPage() {
+  const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const { auctions, products, refresh, simulateReconnect, showToast } = useAuctionStore()
 
   const [scenario, setScenario] = useState<LabScenario>('read_snapshot')
@@ -283,7 +284,9 @@ export function LabPage() {
               ByteBid 高并发压测与可观测测试台
             </h1>
             <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span>被测业务面：118.145.147.65 (4C / 8G)</span>
+              <span>
+                当前目标环境：{isBOE ? 'BOE 线下测试 (118.145.147.65:8000 · douyin_auction_boe)' : 'PROD 正式环境 (118.145.147.65:80 · douyin_auction)'}
+              </span>
               <span className="text-emerald-400">⇄ WireGuard 加密内网 ⇄</span>
               <span>独立发压与观测面：43.139.223.137 (k6 + Prometheus + Loki + Grafana)</span>
             </p>

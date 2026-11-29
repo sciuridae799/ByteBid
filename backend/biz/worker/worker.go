@@ -40,19 +40,19 @@ func (r *Runner) Wait() {
 func (r *Runner) runBidStreamConsumer(ctx context.Context) {
 	defer r.wg.Done()
 	consumer := "writer-1"
-	slog.Info("bid stream consumer started", "stream", rdal.KeyBidStream, "group", rdal.StreamGroup)
+	slog.Info("bid stream consumer started", "stream", r.redis.KeyBidStream(), "group", r.redis.StreamGroup())
 
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		// Ensure group exists (e.g., after demo reset flushed bb:* keys)
-		_ = r.redis.RDB.XGroupCreateMkStream(ctx, rdal.KeyBidStream, rdal.StreamGroup, "0").Err()
+		_ = r.redis.RDB.XGroupCreateMkStream(ctx, r.redis.KeyBidStream(), r.redis.StreamGroup(), "0").Err()
 
 		streams, err := r.redis.RDB.XReadGroup(ctx, &goredis.XReadGroupArgs{
-			Group:    rdal.StreamGroup,
+			Group:    r.redis.StreamGroup(),
 			Consumer: consumer,
-			Streams:  []string{rdal.KeyBidStream, ">"},
+			Streams:  []string{r.redis.KeyBidStream(), ">"},
 			Count:    32,
 			Block:    1 * time.Second,
 		}).Result()
@@ -72,7 +72,7 @@ func (r *Runner) runBidStreamConsumer(ctx context.Context) {
 					slog.Error("persist bid stream message failed", "msg_id", msg.ID, "err", err)
 					continue
 				}
-				_ = r.redis.RDB.XAck(ctx, rdal.KeyBidStream, rdal.StreamGroup, msg.ID).Err()
+				_ = r.redis.RDB.XAck(ctx, r.redis.KeyBidStream(), r.redis.StreamGroup(), msg.ID).Err()
 			}
 		}
 		r.updateStreamLag(ctx)
@@ -136,7 +136,7 @@ func (r *Runner) persistStreamMsg(ctx context.Context, vals map[string]any) erro
 }
 
 func (r *Runner) updateStreamLag(ctx context.Context) {
-	if p, err := r.redis.RDB.XPending(ctx, rdal.KeyBidStream, rdal.StreamGroup).Result(); err == nil {
+	if p, err := r.redis.RDB.XPending(ctx, r.redis.KeyBidStream(), r.redis.StreamGroup()).Result(); err == nil {
 		obs.BidStreamLag.Set(float64(p.Count))
 	}
 }

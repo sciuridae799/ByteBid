@@ -50,9 +50,9 @@ func (h *Hub) RunPubSubBridge(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		pubsub := h.redis.RDB.Subscribe(ctx, rdal.KeyEventsChan)
+		pubsub := h.redis.RDB.Subscribe(ctx, h.redis.KeyEventsChan())
 		ch := pubsub.Channel()
-		slog.Info("ws hub subscribed to redis pubsub", "channel", rdal.KeyEventsChan)
+		slog.Info("ws hub subscribed to redis pubsub", "channel", h.redis.KeyEventsChan())
 
 	loop:
 		for {

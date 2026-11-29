@@ -55,7 +55,8 @@ export function ConsolePage() {
     toggleExplain,
     showToast,
   } = useAuctionStore()
-  const { currentUser, openAuthModal, quickLogin } = useSessionStore()
+  const { currentUser, demoAccounts, openAuthModal, quickLogin } = useSessionStore()
+  const hasDefaultMerchant = demoAccounts.some((a) => a.id === 'u_merchant')
 
   const isMerchant = currentUser?.role === 'MERCHANT'
 
@@ -114,26 +115,32 @@ export function ConsolePage() {
             </p>
           </div>
           <div className="flex flex-col gap-2 pt-1">
+            {hasDefaultMerchant && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const u = await quickLogin('u_merchant')
+                    showToast('success', `已切换为商家账号：${u.name}`)
+                  } catch (err) {
+                    showToast('error', err instanceof Error ? err.message : '登录失败')
+                  }
+                }}
+                className="w-full rounded-xl bg-[#1664FF] py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors"
+              >
+                进入「ByteBid 主播中控」工作台
+              </button>
+            )}
             <button
               type="button"
-              onClick={async () => {
-                try {
-                  const u = await quickLogin('u_merchant')
-                  showToast('success', `已切换为商家账号：${u.name}`)
-                } catch (err) {
-                  showToast('error', err instanceof Error ? err.message : '登录失败')
-                }
-              }}
-              className="w-full rounded-xl bg-[#1664FF] py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors"
+              onClick={() => openAuthModal({ preferRole: 'MERCHANT', hint: '请使用商家账号登录或注册新商家号' })}
+              className={`w-full rounded-xl py-2.5 text-xs font-semibold transition-colors ${
+                hasDefaultMerchant
+                  ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'bg-[#1664FF] text-sm font-bold text-white hover:bg-blue-700'
+              }`}
             >
-              进入「ByteBid 主播中控」工作台
-            </button>
-            <button
-              type="button"
-              onClick={() => openAuthModal({ preferRole: 'MERCHANT', hint: '请使用商家账号登录中控台' })}
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              使用其他账号登录 / 注册商家号
+              {hasDefaultMerchant ? '使用其他账号登录 / 注册商家号' : '登录 / 注册商家账号'}
             </button>
           </div>
         </div>

@@ -62,7 +62,8 @@ func main() {
 	jwtMgr := jwt.NewManager(cfg.JWT.Secret, time.Duration(cfg.JWT.ExpireHours)*time.Hour)
 	mw.InitAuth(jwtMgr)
 
-	aucSvc := service.NewAuctionService(repo, redisClient, jwtMgr)
+	slog.SetDefault(slog.Default().With("env", cfg.Env))
+	aucSvc := service.NewAuctionService(repo, redisClient, jwtMgr, cfg.AutoSeed)
 	if err := aucSvc.Bootstrap(context.Background()); err != nil {
 		slog.Error("auction bootstrap failed", "err", err)
 		os.Exit(1)
@@ -84,13 +85,13 @@ func main() {
 
 	// Register Thrift-generated HTTP routes
 	router.GeneratedRegister(h)
-	lab.RegisterRoutes(h, aucSvc)
+	lab.RegisterRoutes(h, aucSvc, cfg)
 
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check
 	h.GET("/ws", adaptor.HertzHandler(wsHub))
 	h.GET("/metrics", adaptor.HertzHandler(promhttp.Handler()))
 	h.GET("/healthz", func(ctx context.Context, c *app.RequestContext) {
-		c.JSON(consts.StatusOK, utils.H{"status": "ok", "service": "bytebid-api"})
+		c.JSON(consts.StatusOK, utils.H{"status": "ok", "service": "bytebid-api", "env": cfg.Env})
 	})
 
 	h.OnShutdown = append(h.OnShutdown, func(ctx context.Context) {

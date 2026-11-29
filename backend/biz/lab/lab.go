@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	apipb "bytebid/backend/biz/model/bytebid/api"
 	"bytebid/backend/biz/service"
+	"bytebid/backend/pkg/config"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
@@ -21,24 +23,32 @@ const loadgenBaseURL = "http://10.10.0.2:9095"
 
 var proxyClient = &http.Client{Timeout: 8 * time.Second}
 
-func RegisterRoutes(h *server.Hertz, svc *service.AuctionService) {
+func RegisterRoutes(h *server.Hertz, svc *service.AuctionService, cfg *config.Config) {
 	g := h.Group("/api/v1/lab")
 
-	// Cross-node k6 LoadGen & Prometheus aggregator via WireGuard
+	// Cross-node k6 LoadGen & Prometheus aggregator via WireGuard (env-aware)
 	g.GET("/status", func(ctx context.Context, c *app.RequestContext) {
-		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/status")
+		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/status?env="+url.QueryEscape(cfg.Env), nil)
 	})
 	g.POST("/run", func(ctx context.Context, c *app.RequestContext) {
-		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/run")
+		var payload map[string]any
+		_ = json.Unmarshal(c.Request.Body(), &payload)
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		payload["env"] = cfg.Env
+		payload["targetBase"] = cfg.LabTargetBase
+		b, _ := json.Marshal(payload)
+		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/run", b)
 	})
 	g.POST("/stop", func(ctx context.Context, c *app.RequestContext) {
-		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/stop")
+		proxyRequest(ctx, c, http.MethodPost, loadgenBaseURL+"/stop", c.Request.Body())
 	})
 	g.GET("/metrics", func(ctx context.Context, c *app.RequestContext) {
-		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/metrics-summary")
+		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/metrics-summary?env="+url.QueryEscape(cfg.Env), nil)
 	})
 
-	// Real loadtest virtual account pool lifecycle (Setup -> 1 VU = 1 Real User -> Teardown)
+	// Real loadtest virtual account pool lifecycle
 	g.GET("/accounts/stats", func(ctx context.Context, c *app.RequestContext) {
 		stats, err := svc.GetAccountStats(ctx)
 		if err != nil {
@@ -73,7 +83,7 @@ func RegisterRoutes(h *server.Hertz, svc *service.AuctionService) {
 	g.DELETE("/accounts", cleanupHandler)
 	g.POST("/accounts/cleanup", cleanupHandler)
 
-	// Open sandbox controls for /lab (Bot & Demo Reset)
+	// Open sandbox controls for /lab
 	g.GET("/bot/status", func(ctx context.Context, c *app.RequestContext) {
 		c.JSON(consts.StatusOK, svc.GetBotStatus())
 	})
@@ -100,10 +110,14 @@ func RegisterRoutes(h *server.Hertz, svc *service.AuctionService) {
 	})
 }
 
-func proxyRequest(ctx context.Context, c *app.RequestContext, method, targetURL string) {
+func proxyRequest(ctx context.Context, c *app.RequestContext, method, targetURL string, overrideBody []byte) {
 	var bodyReader io.Reader
 	if method == http.MethodPost {
-		bodyReader = bytes.NewReader(c.Request.Body())
+		if overrideBody != nil {
+			bodyReader = bytes.NewReader(overrideBody)
+		} else {
+			bodyReader = bytes.NewReader(c.Request.Body())
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
 	if err != nil {

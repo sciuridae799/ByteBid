@@ -26,37 +26,41 @@ import (
 type AuctionService struct {
 	repo   *mysql.Repo
 	redis  *rdal.Client
-	jwtMgr *jwt.Manager
-	bot    botState
+	jwtMgr   *jwt.Manager
+	autoSeed bool
+	bot      botState
 
 	feedMu sync.RWMutex
 	feed   []*apipb.LiveFeedEvent
 }
 
-func NewAuctionService(repo *mysql.Repo, redisClient *rdal.Client, jwtMgr *jwt.Manager) *AuctionService {
+func NewAuctionService(repo *mysql.Repo, redisClient *rdal.Client, jwtMgr *jwt.Manager, autoSeed bool) *AuctionService {
 	return &AuctionService{
 		repo:   repo,
 		redis:  redisClient,
-		jwtMgr: jwtMgr,
+		jwtMgr:   jwtMgr,
+		autoSeed: autoSeed,
 		feed:   make([]*apipb.LiveFeedEvent, 0, 40),
 	}
 }
 
 func (s *AuctionService) Bootstrap(ctx context.Context) error {
-	if err := s.EnsureDefaultUsers(ctx); err != nil {
-		return err
-	}
-
-	cnt, err := s.repo.CountProducts(ctx)
-	if err != nil {
-		return err
-	}
-	if cnt == 0 {
-		slog.Info("seeding initial ByteBid demo catalog into MySQL")
-		if _, err := s.ResetDemo(ctx); err != nil {
+	if s.autoSeed {
+		if err := s.EnsureDefaultUsers(ctx); err != nil {
 			return err
 		}
-		return nil
+
+		cnt, err := s.repo.CountProducts(ctx)
+		if err != nil {
+			return err
+		}
+		if cnt == 0 {
+			slog.Info("auto_seed enabled: seeding initial ByteBid BOE catalog into MySQL")
+			if _, err := s.ResetDemo(ctx); err != nil {
+				return err
+			}
+			return nil
+		}
 	}
 
 	// Recover all LIVE auctions from MySQL into Redis hot state on restart

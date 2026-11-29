@@ -1,0 +1,32 @@
+env: "boe"
+auto_seed: true
+lab_target_base: "http://118.145.147.65:8000"
+
+server:
+  host: "127.0.0.1"
+  port: 18080
+  exit_wait_sec: 5
+
+log:
+  file: "/var/log/auction/boe.log"
+  level: "info"
+
+jwt:
+  secret: "bytebid-boe-dev-secret-override-in-env"
+  expire_hours: 24
+
+mysql:
+  host: "127.0.0.1"
+  port: 3306
+  database: "douyin_auction_boe"
+  user: "auction_boe"
+  max_open_conns: 40
+  max_idle_conns: 10
+  conn_max_lifetime_min: 30
+
+redis:
+  host: "127.0.0.1"
+  port: 6379
+  db: 1
+  pool_size: 60
+  key_prefix: "boe:"

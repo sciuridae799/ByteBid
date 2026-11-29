@@ -21,7 +21,8 @@ export function AuthModal() {
   } = useSessionStore()
   const showToast = useAuctionStore((s) => s.showToast)
 
-  const [tab, setTab] = useState<ModeTab>('quick')
+  const hasQuickAccounts = demoAccounts.length > 0
+  const [tab, setTab] = useState<ModeTab>(demoAccounts.length > 0 ? 'quick' : 'register')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,11 +35,14 @@ export function AuthModal() {
     if (authModalOpen) {
       setError(null)
       setBusyId(null)
+      if (!hasQuickAccounts && tab === 'quick') {
+        setTab('register')
+      }
       if (authModalPreferRole) {
         setRole(authModalPreferRole)
       }
     }
-  }, [authModalOpen, authModalPreferRole])
+  }, [authModalOpen, authModalPreferRole, hasQuickAccounts, tab])
 
   if (!authModalOpen) return null
 
@@ -167,13 +171,18 @@ export function AuthModal() {
         )}
 
         {/* Mode Tabs */}
-        <div className="mx-5 mt-4 grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+        <div className={`mx-5 mt-4 grid ${hasQuickAccounts ? 'grid-cols-3' : 'grid-cols-2'} rounded-xl bg-slate-100 p-1 text-xs font-semibold`}>
           {(
-            [
-              { key: 'quick', label: '快捷登录', icon: Sparkles },
-              { key: 'login', label: '账密登录', icon: LogIn },
-              { key: 'register', label: '注册新账号', icon: UserPlus },
-            ] as const
+            (hasQuickAccounts
+              ? [
+                  { key: 'quick', label: '快捷登录', icon: Sparkles },
+                  { key: 'login', label: '账密登录', icon: LogIn },
+                  { key: 'register', label: '注册新账号', icon: UserPlus },
+                ]
+              : [
+                  { key: 'login', label: '账密登录', icon: LogIn },
+                  { key: 'register', label: '注册新账号', icon: UserPlus },
+                ]) as readonly { key: ModeTab; label: string; icon: typeof Sparkles }[]
           ).map((item) => {
             const Icon = item.icon
             const active = tab === item.key
