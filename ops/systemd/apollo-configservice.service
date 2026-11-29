@@ -1,0 +1,15 @@
+[Unit]
+Description=ByteBid Apollo Config Service
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/apollo/configservice
+ExecStart=/usr/bin/java -Xms192m -Xmx384m -XX:+UseG1GC -Dspring.profiles.active=github -Dlogging.file.name=/var/log/apollo/configservice.log -jar /opt/apollo/configservice/apollo-configservice-2.4.0.jar
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
