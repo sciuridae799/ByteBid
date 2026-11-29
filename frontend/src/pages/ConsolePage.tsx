@@ -20,6 +20,7 @@ import {
   Trash2,
   Search,
   Eye,
+  SlidersHorizontal,
 } from 'lucide-react'
 import type { AuctionRule, Product } from '@/types/auction'
 import { useAuctionStore } from '@/stores/useAuctionStore'
@@ -35,7 +36,7 @@ import { RuleTemplatesTab } from '@/components/console/RuleTemplatesTab'
 import { HistoryRecordsTab } from '@/components/console/HistoryRecordsTab'
 import { formatCountdown, formatShortDuration, formatYuan, maskUserName } from '@/utils/format'
 
-type ConsoleTab = 'live_console' | 'products_templates' | 'history'
+type ConsoleTab = 'live_console' | 'products' | 'templates' | 'history'
 
 const STEPS = [
   '发布竞拍商品',
@@ -212,12 +213,13 @@ export function ConsolePage() {
             <div className="hidden lg:block mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
               抖店 · 竞拍工作台
             </div>
-            <nav className="grid grid-cols-3 lg:flex lg:flex-col gap-1">
+            <nav className="grid grid-cols-4 lg:flex lg:flex-col gap-1">
               {(
                 [
-                  { key: 'live_console', label: '直播中控台', icon: Radio },
-                  { key: 'products_templates', label: '商品与模板', icon: Package },
-                  { key: 'history', label: '记录与订单', icon: History },
+                  { key: 'live_console', label: '直播中控台', short: '中控台', icon: Radio },
+                  { key: 'products', label: '商品管理', short: '商品', icon: Package },
+                  { key: 'templates', label: '规则模板', short: '模板', icon: SlidersHorizontal },
+                  { key: 'history', label: '记录与订单', short: '订单', icon: History },
                 ] as const
               ).map((item) => {
                 const Icon = item.icon
@@ -233,8 +235,9 @@ export function ConsolePage() {
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {item.label}
+                    <Icon className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" />
+                    <span className="sm:hidden">{item.short}</span>
+                    <span className="hidden sm:inline">{item.label}</span>
                   </button>
                 )
               })}
@@ -268,81 +271,8 @@ export function ConsolePage() {
 
         {/* Main Workspace */}
         <main className="min-w-0 flex-1 p-4 sm:p-5 space-y-4">
-          {/* Selected-Product Lifecycle 5-Step Progress Strip */}
-          <div className="hidden md:block rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-2.5">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                  当前选中商品进度
-                </span>
-                <span className="truncate font-bold text-slate-900">
-                  {selectedProduct?.title ?? '暂无拍品'}
-                </span>
-                {selectedAuction && <AuctionStatusBadge status={selectedAuction.status} />}
-                {selectedAuction?.status === 'SOLD' && selectedOrder?.status === 'PAID' && (
-                  <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                    已支付履约
-                  </span>
-                )}
-                {selectedAuction?.status === 'SOLD' && selectedOrder?.status === 'PENDING_PAY' && (
-                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-                    待买家支付
-                  </span>
-                )}
-                {selectedAuction?.status === 'UNSOLD' && (
-                  <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
-                    已流拍 · 可再次开拍
-                  </span>
-                )}
-              </div>
-              <span className="shrink-0 text-[11px] text-slate-400">
-                点击下方任意拍品行切换查看进度
-              </span>
-            </div>
 
-            <div className="flex items-center justify-between">
-              {STEPS.map((label, i) => {
-                const isUnsoldEnd = selectedAuction?.status === 'UNSOLD' && i === 4
-                const isDone = !isUnsoldEnd && i < activeStepIdx
-                const isCurrent = !isUnsoldEnd && i === activeStepIdx
-                return (
-                  <div key={label} className="flex items-center gap-2 whitespace-nowrap">
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
-                        isUnsoldEnd
-                          ? 'bg-orange-500 text-white ring-4 ring-orange-100'
-                          : isDone
-                            ? 'bg-emerald-500 text-white'
-                            : isCurrent
-                              ? 'bg-[#1664FF] text-white ring-4 ring-blue-100'
-                              : 'bg-slate-100 text-slate-400'
-                      }`}
-                    >
-                      {isDone ? <Check className="h-3 w-3" /> : i + 1}
-                    </span>
-                    <span
-                      className={
-                        isUnsoldEnd
-                          ? 'font-bold text-orange-600'
-                          : isCurrent
-                            ? 'font-bold text-[#1664FF]'
-                            : isDone
-                              ? 'font-medium text-slate-700'
-                              : 'text-slate-400'
-                      }
-                    >
-                      {isUnsoldEnd ? '本场已流拍' : label}
-                    </span>
-                    {i < STEPS.length - 1 && (
-                      <span className={`ml-1.5 text-xs ${isDone ? 'text-emerald-400' : 'text-slate-200'}`}>
-                        ──
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          
 
           {tab === 'live_console' && (
             <>
@@ -419,6 +349,126 @@ export function ConsolePage() {
                 </div>
               </div>
 
+
+              {/* Selected-Product Lifecycle Progress Bar (exclusively inside live_console) */}
+              {selectedAuction && selectedProduct && (
+                <div className="hidden md:block rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-3">
+                  <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                        选中拍品进度
+                      </span>
+                      <span className="truncate font-bold text-slate-900">
+                        {selectedProduct.title}
+                      </span>
+                      <AuctionStatusBadge status={selectedAuction.status} />
+                      {selectedAuction.status === 'SOLD' && selectedOrder?.status === 'PAID' && (
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          已支付履约
+                        </span>
+                      )}
+                      {selectedAuction.status === 'SOLD' && selectedOrder?.status === 'PENDING_PAY' && (
+                        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                          待买家支付
+                        </span>
+                      )}
+                      {selectedAuction.status === 'UNSOLD' && (
+                        <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                          已流拍 · 可再次开拍
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {selectedAuction.status === 'LIVE' ? (
+                        <button
+                          type="button"
+                          onClick={() => setInspectAuctionId(selectedAuction.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#1664FF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                        >
+                          <FileText className="h-3 w-3" />
+                          管理本场出价
+                        </button>
+                      ) : (
+                        <>
+                          {selectedAuction.bidCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setInspectAuctionId(selectedAuction.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-blue-300 hover:text-[#1664FF]"
+                            >
+                              查看流水
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={Boolean(liveAuction)}
+                            onClick={() =>
+                              setLaunchTarget({ product: selectedProduct, rule: selectedAuction.rule })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#1664FF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                          >
+                            <Play className="h-3 w-3" />
+                            {selectedAuction.status === 'PREVIEW' ? '立即配置开拍' : '再次开拍'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Full-width continuous step track */}
+                  <div className="flex items-center w-full">
+                    {STEPS.map((label, i) => {
+                      const isUnsoldEnd = selectedAuction.status === 'UNSOLD' && i === 4
+                      const isDone = !isUnsoldEnd && i < activeStepIdx
+                      const isCurrent = !isUnsoldEnd && i === activeStepIdx
+                      const lineDone = i < activeStepIdx
+                      return (
+                        <div
+                          key={label}
+                          className={`flex items-center ${i < STEPS.length - 1 ? 'flex-1' : 'shrink-0'}`}
+                        >
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
+                                isUnsoldEnd
+                                  ? 'bg-orange-500 text-white ring-4 ring-orange-100'
+                                  : isDone
+                                    ? 'bg-emerald-500 text-white'
+                                    : isCurrent
+                                      ? 'bg-[#1664FF] text-white ring-4 ring-blue-100'
+                                      : 'bg-slate-100 text-slate-400'
+                              }`}
+                            >
+                              {isDone ? <Check className="h-3 w-3" /> : i + 1}
+                            </span>
+                            <span
+                              className={`whitespace-nowrap ${
+                                isUnsoldEnd
+                                  ? 'font-bold text-orange-600'
+                                  : isCurrent
+                                    ? 'font-bold text-[#1664FF]'
+                                    : isDone
+                                      ? 'font-medium text-slate-700'
+                                      : 'text-slate-400'
+                              }`}
+                            >
+                              {isUnsoldEnd ? '本场已流拍' : label}
+                            </span>
+                          </div>
+                          {i < STEPS.length - 1 && (
+                            <div
+                              className={`mx-3 h-[2px] flex-1 rounded-full transition-colors ${
+                                lineDone ? 'bg-emerald-400' : 'bg-slate-200'
+                              }`}
+                            />
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Split Layout: Compact 264px PhonePreview + Generous Zero-Wrap Table */}
               <div className="grid grid-cols-1 xl:grid-cols-[264px_1fr] gap-4 items-start">
@@ -710,7 +760,7 @@ export function ConsolePage() {
             </>
           )}
 
-          {tab === 'products_templates' && (
+          {tab === 'products' && (
             <div className="space-y-6">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -820,9 +870,10 @@ export function ConsolePage() {
                 </div>
               </div>
 
-              <RuleTemplatesTab templates={templates} />
             </div>
           )}
+
+          {tab === 'templates' && <RuleTemplatesTab templates={templates} />}
 
           {tab === 'history' && (
             <HistoryRecordsTab
