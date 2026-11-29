@@ -70,7 +70,7 @@ export function TopNavBar() {
               <span>ByteBid</span>
               {isBOE && (
                 <span className="rounded-md border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-400">
-                  BOE 线下
+                  BOE
                 </span>
               )}
               <span
