@@ -2,7 +2,6 @@ import { resolveAvatarBg } from '@/utils/format'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  Gavel,
   Radio,
   LayoutDashboard,
   FlaskConical,
@@ -15,6 +14,7 @@ import {
   ShieldCheck,
   Check,
 } from 'lucide-react'
+import { BrandLogo } from '@/components/common/BrandLogo'
 import { useSessionStore } from '@/stores/useSessionStore'
 import { useAuctionStore } from '@/stores/useAuctionStore'
 
@@ -63,157 +63,151 @@ export function TopNavBar() {
             : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
-      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 px-4 sm:px-6">
-        {/* Left: Brand & 3-Platform Switcher */}
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <div className="flex shrink-0 items-center gap-2">
-            <Link to="/live" className="flex shrink-0 items-center gap-2.5 group">
-              <div
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold shadow-sm transition-transform group-hover:scale-105 ${
-                  isLab
-                    ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white'
-                    : isLive
-                      ? 'bg-gradient-to-br from-[#FE2C55] to-orange-500 text-white'
-                      : 'bg-[#1664FF] text-white'
+      <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
+        {/* LEFT: Brand Logo + ByteBid + CN/BOE Switcher */}
+        <div className="flex items-center gap-2.5 justify-self-start min-w-0">
+          <Link to="/live" className="flex shrink-0 items-center gap-2.5 group">
+            <BrandLogo className="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
+            <div className="flex flex-col leading-none">
+              <span className="whitespace-nowrap text-[15px] font-extrabold tracking-tight">
+                ByteBid
+              </span>
+              <span
+                className={`hidden lg:block mt-0.5 whitespace-nowrap text-[10px] font-medium ${
+                  isDark ? 'text-white/45' : 'text-slate-400'
                 }`}
               >
-                <Gavel className="h-4 w-4" />
-              </div>
-              <span className="whitespace-nowrap text-sm font-bold tracking-tight">ByteBid</span>
-            </Link>
-
-            {/* Clickable CN (Prod) <-> BOE Environment Switcher */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setEnvMenuOpen((o) => !o)}
-                title="点击切换 CN（线上）与 BOE（线下测试）环境"
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-extrabold tracking-wide transition-all cursor-pointer ${
-                  isBOE
-                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-500 hover:bg-amber-500/30'
-                    : isDark
-                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                      : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                }`}
-              >
-                <span>{isBOE ? 'BOE' : 'CN'}</span>
-                <ChevronDown className="h-3 w-3 opacity-75" />
-              </button>
-
-              {envMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setEnvMenuOpen(false)} />
-                  <div className="absolute left-0 mt-2 w-52 z-50 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-2xl">
-                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      运行环境切换
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => switchEnv('cn')}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                        !isBOE ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                            CN
-                          </span>
-                          <span>线上环境</span>
-                        </div>
-                        <div className="mt-0.5 text-[10px] font-normal text-slate-400">
-                          生产库 · Port 80
-                        </div>
-                      </div>
-                      {!isBOE && <Check className="h-3.5 w-3.5 text-emerald-600" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => switchEnv('boe')}
-                      className={`mt-1 flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                        isBOE ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
-                            BOE
-                          </span>
-                          <span>线下测试环境</span>
-                        </div>
-                        <div className="mt-0.5 text-[10px] font-normal text-slate-400">
-                          独立测试库 · Port 8000
-                        </div>
-                      </div>
-                      {isBOE && <Check className="h-3.5 w-3.5 text-amber-600" />}
-                    </button>
-                  </div>
-                </>
-              )}
+                抖音商城竞拍
+              </span>
             </div>
+          </Link>
 
-            <span
-              className={`hidden md:inline rounded px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${
-                isLab
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : isLive
-                    ? 'bg-white/10 text-white/75'
-                    : 'bg-blue-50 text-[#1664FF]'
+          <span
+            className={`hidden sm:inline-block h-4 w-px ${isDark ? 'bg-white/15' : 'bg-slate-200'}`}
+          />
+
+          {/* Clickable CN (Prod) <-> BOE Environment Switcher */}
+          <div className="relative flex items-center">
+            <button
+              type="button"
+              onClick={() => setEnvMenuOpen((o) => !o)}
+              title="点击切换 CN（线上）与 BOE（线下测试）环境"
+              className={`inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[11px] font-extrabold leading-none tracking-wide transition-all cursor-pointer ${
+                isBOE
+                  ? isDark
+                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                    : 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                  : isDark
+                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
               }`}
             >
-              {isLab ? '压测测试台' : isLive ? '直播竞拍' : '抖店中控台'}
-            </span>
+              <span>{isBOE ? 'BOE' : 'CN'}</span>
+              <ChevronDown className="h-3 w-3 opacity-75" />
+            </button>
+
+            {envMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setEnvMenuOpen(false)} />
+                <div className="absolute left-0 top-full mt-2 w-52 z-50 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-2xl">
+                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    运行环境切换
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => switchEnv('cn')}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                      !isBOE ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                          CN
+                        </span>
+                        <span>线上环境</span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] font-normal text-slate-400">
+                        生产库 · Port 80
+                      </div>
+                    </div>
+                    {!isBOE && <Check className="h-3.5 w-3.5 text-emerald-600" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchEnv('boe')}
+                    className={`mt-1 flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                      isBOE ? 'bg-amber-50 text-amber-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">
+                          BOE
+                        </span>
+                        <span>线下测试环境</span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] font-normal text-slate-400">
+                        独立测试库 · Port 8000
+                      </div>
+                    </div>
+                    {isBOE && <Check className="h-3.5 w-3.5 text-amber-600" />}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-
-          <nav
-            className={`hidden sm:flex shrink-0 items-center rounded-lg p-1 text-xs font-medium ${
-              isDark ? 'bg-white/5 border border-white/10' : 'bg-slate-100'
-            }`}
-          >
-            <Link
-              to="/live"
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
-                isLive
-                  ? 'bg-[#FE2C55] text-white shadow-sm'
-                  : isDark
-                    ? 'text-white/70 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Radio className="h-3.5 w-3.5 shrink-0" />
-              买家直播间
-            </Link>
-            <Link
-              to="/console"
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
-                !isLive && !isLab
-                  ? 'bg-[#1664FF] text-white shadow-sm'
-                  : isDark
-                    ? 'text-white/70 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
-              商家中控台
-            </Link>
-            <Link
-              to="/lab"
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${
-                isLab
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : isDark
-                    ? 'text-white/70 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-              压测测试台
-            </Link>
-          </nav>
         </div>
 
-        {/* Right: Mobile Switcher, WS Status, Auth User Menu */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* CENTER: Dead-center 3-Platform Segmented Switcher */}
+        <nav
+          className={`hidden sm:flex shrink-0 items-center justify-self-center h-9 rounded-xl p-1 text-xs font-medium ${
+            isDark ? 'bg-white/[0.06] border border-white/10' : 'bg-slate-100 border border-slate-200/60'
+          }`}
+        >
+          <Link
+            to="/live"
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+              isLive
+                ? 'bg-[#FE2C55] text-white shadow-sm font-semibold'
+                : isDark
+                  ? 'text-white/70 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Radio className="h-3.5 w-3.5 shrink-0" />
+            买家直播间
+          </Link>
+          <Link
+            to="/console"
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+              !isLive && !isLab
+                ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
+                : isDark
+                  ? 'text-white/70 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+            商家中控台
+          </Link>
+          <Link
+            to="/lab"
+            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 transition-all ${
+              isLab
+                ? 'bg-emerald-600 text-white shadow-sm font-semibold'
+                : isDark
+                  ? 'text-white/70 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+            压测测试台
+          </Link>
+        </nav>
+
+        {/* RIGHT: Mobile Switcher + Uniform-Height WS Status + Auth Pill */}
+        <div className="flex shrink-0 items-center justify-self-end gap-2.5">
           <div className="flex sm:hidden items-center gap-1 text-[11px] font-medium">
             <Link
               to="/live"
@@ -236,11 +230,11 @@ export function TopNavBar() {
           </div>
 
           <span
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
               wsState === 'connected'
                 ? isDark
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-emerald-50 text-emerald-700'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/20'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
                 : 'bg-amber-500/20 text-amber-400 animate-pulse'
             }`}
           >
@@ -249,17 +243,17 @@ export function TopNavBar() {
             ) : (
               <WifiOff className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span className="hidden xl:inline">
+            <span className="hidden xl:inline leading-none">
               {wsState === 'connected' ? '实时同步中' : '重连中...'}
             </span>
           </span>
 
           {currentUser ? (
-            <div className="relative">
+            <div className="relative flex items-center">
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className={`flex items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1.5 pr-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border pl-1 pr-2.5 text-xs font-medium transition-colors cursor-pointer ${
                   isDark
                     ? 'border-white/15 bg-white/5 text-white hover:bg-white/10'
                     : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
@@ -270,11 +264,13 @@ export function TopNavBar() {
                 >
                   {currentUser.avatarText}
                 </span>
-                <span className="max-w-[84px] truncate">{currentUser.name}</span>
+                <span className="max-w-[110px] truncate leading-none">{currentUser.name}</span>
                 <span
-                  className={`hidden sm:inline rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
                     currentUser.role === 'MERCHANT'
-                      ? 'bg-blue-500/20 text-blue-400'
+                      ? isDark
+                        ? 'bg-blue-500/25 text-blue-300'
+                        : 'bg-blue-50 text-[#1664FF]'
                       : isDark
                         ? 'bg-[#FE2C55]/25 text-rose-300'
                         : 'bg-rose-50 text-rose-600'
@@ -288,7 +284,7 @@ export function TopNavBar() {
               {menuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-72 z-50 rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-2xl">
+                  <div className="absolute right-0 top-full mt-2 w-72 z-50 rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-2xl">
                     <div className="rounded-lg bg-slate-50 px-3 py-2 mb-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-900">{currentUser.name}</span>
@@ -365,7 +361,7 @@ export function TopNavBar() {
             <button
               type="button"
               onClick={() => openAuthModal({ preferRole: isLive ? 'BUYER' : 'MERCHANT' })}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-all cursor-pointer ${
                 isLab
                   ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                   : isLive
