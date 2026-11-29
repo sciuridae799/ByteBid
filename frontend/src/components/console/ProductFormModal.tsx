@@ -10,6 +10,15 @@ interface ProductFormModalProps {
   onSubmit: (input: CreateProductInput, productId?: string) => Promise<void>
 }
 
+const CATEGORY_MOTIF_MAP: Record<string, ProductVisual['motif']> = {
+  珠宝文玩: 'jade',
+  木作收藏: 'wood',
+  茶器非遗: 'tea',
+  书画艺术: 'scroll',
+  陈年名酒: 'liquor',
+  精选潮玩: 'watch',
+}
+
 const MOTIFS: { value: ProductVisual['motif']; label: string; preview: string }[] = [
   { value: 'jade', label: '翡翠珠宝（翠绿）', preview: '/products/jade.jpg' },
   { value: 'wood', label: '文玩木作（琥珀）', preview: '/products/wood.jpg' },
@@ -205,7 +214,12 @@ export function ProductFormModal({
               <label className="mb-1 block font-semibold text-slate-700">商品类目</label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  const nextCat = e.target.value
+                  setCategory(nextCat)
+                  const boundMotif = CATEGORY_MOTIF_MAP[nextCat]
+                  if (boundMotif) setMotif(boundMotif)
+                }}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[#1664FF] focus:outline-none"
               >
                 <option>珠宝文玩</option>
