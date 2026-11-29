@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { TopNavBar } from '@/components/common/TopNavBar'
+import { MobileBottomNav } from '@/components/common/MobileBottomNav'
 import { ToastBar } from '@/components/common/ToastBar'
 import { AuthModal } from '@/components/common/AuthModal'
 import { WinModal } from '@/components/live/WinModal'
@@ -41,7 +42,7 @@ export default function App() {
         <ToastBar />
         <AuthModal />
         <WinModal />
-        <div className="flex-1">
+        <div className="flex-1 pb-16 sm:pb-0">
           <Routes>
             <Route path="/" element={<Navigate to="/live" replace />} />
             <Route path="/live" element={<LiveRoomPage />} />
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
         </div>
+        <MobileBottomNav />
       </div>
     </BrowserRouter>
   )

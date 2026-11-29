@@ -121,10 +121,10 @@ export function ProductFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 p-0 sm:p-4 backdrop-blur-[2px]">
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl animate-slide-up"
+        className="w-full max-w-lg overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl animate-slide-up"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <h3 className="text-sm font-bold text-slate-900">

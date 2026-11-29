@@ -208,26 +208,6 @@ export function TopNavBar() {
 
         {/* RIGHT: Mobile Switcher + Uniform-Height WS Status + Auth Pill */}
         <div className="flex shrink-0 items-center justify-self-end gap-2.5">
-          <div className="flex sm:hidden items-center gap-1 text-[11px] font-medium">
-            <Link
-              to="/live"
-              className={`rounded-md px-2 py-1 ${isLive ? 'bg-[#FE2C55] text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
-            >
-              买家
-            </Link>
-            <Link
-              to="/console"
-              className={`rounded-md px-2 py-1 ${!isLive && !isLab ? 'bg-[#1664FF] text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
-            >
-              商家
-            </Link>
-            <Link
-              to="/lab"
-              className={`rounded-md px-2 py-1 ${isLab ? 'bg-emerald-600 text-white' : isDark ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-700'}`}
-            >
-              测试台
-            </Link>
-          </div>
 
           <span
             className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
@@ -264,7 +244,7 @@ export function TopNavBar() {
                 >
                   {currentUser.avatarText}
                 </span>
-                <span className="max-w-[110px] truncate leading-none">{currentUser.name}</span>
+                <span className="max-w-[78px] sm:max-w-[110px] truncate leading-none">{currentUser.name}</span>
                 <span
                   className={`hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
                     currentUser.role === 'MERCHANT'

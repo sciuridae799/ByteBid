@@ -19,6 +19,7 @@ import {
   Pencil,
   Trash2,
   Search,
+  Eye,
 } from 'lucide-react'
 import type { AuctionRule, Product } from '@/types/auction'
 import { useAuctionStore } from '@/stores/useAuctionStore'
@@ -72,6 +73,7 @@ export function ConsolePage() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [productQuery, setProductQuery] = useState('')
   const [productCategory, setProductCategory] = useState('全部')
+  const [showMobilePreview, setShowMobilePreview] = useState(false)
   const [inspectAuctionId, setInspectAuctionId] = useState<string | null>(null)
 
   const liveAuction = useMemo(
@@ -179,12 +181,12 @@ export function ConsolePage() {
     <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
       <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row">
         {/* Left Doudian Sidebar (slim 192px for generous table room) */}
-        <aside className="w-full lg:w-48 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white p-3 flex flex-col justify-between lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
+        <aside className="sticky top-14 z-30 w-full lg:w-48 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white/95 backdrop-blur-md p-2.5 lg:p-3 flex flex-col justify-between lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
           <div>
-            <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
+            <div className="hidden lg:block mb-2 px-2.5 text-[11px] font-semibold tracking-wider text-slate-400">
               抖店 · 竞拍工作台
             </div>
-            <nav className="flex lg:flex-col gap-1 overflow-x-auto">
+            <nav className="grid grid-cols-3 lg:flex lg:flex-col gap-1">
               {(
                 [
                   { key: 'live_console', label: '直播中控台', icon: Radio },
@@ -199,7 +201,7 @@ export function ConsolePage() {
                     key={item.key}
                     type="button"
                     onClick={() => setTab(item.key)}
-                    className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    className={`flex shrink-0 items-center justify-center lg:justify-start gap-1.5 lg:gap-2 whitespace-nowrap rounded-xl px-2 lg:px-3 py-2 lg:py-2.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-blue-50 text-[#1664FF]'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -358,12 +360,29 @@ export function ConsolePage() {
               {/* Split Layout: Compact 264px PhonePreview + Generous Zero-Wrap Table */}
               <div className="grid grid-cols-1 xl:grid-cols-[264px_1fr] gap-4 items-start">
                 <div className="xl:sticky xl:top-[4.5rem]">
-                  <PhonePreview
-                    auction={liveAuction}
-                    product={liveProduct}
-                    feed={feed}
-                    nowMs={now}
-                  />
+                  <div className="xl:hidden mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMobilePreview((v) => !v)}
+                      className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Eye className="h-4 w-4 text-[#1664FF]" />
+                        买家端实时画面预览
+                      </span>
+                      <span className="text-[11px] text-[#1664FF]">
+                        {showMobilePreview ? '收起' : '展开'}
+                      </span>
+                    </button>
+                  </div>
+                  <div className={showMobilePreview ? 'block' : 'hidden xl:block'}>
+                    <PhonePreview
+                      auction={liveAuction}
+                      product={liveProduct}
+                      feed={feed}
+                      nowMs={now}
+                    />
+                  </div>
                 </div>
 
                 <div className="min-w-0 rounded-2xl border border-slate-200 bg-white overflow-hidden">
@@ -384,7 +403,86 @@ export function ConsolePage() {
                     </button>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  {/* Mobile Native Card List */}
+                  <div className="md:hidden divide-y divide-slate-100">
+                    {consoleRows.map((a) => {
+                      const prod = products.find((p) => p.id === a.productId)
+                      if (!prod) return null
+                      const remainingMs = a.endAt ? Math.max(0, a.endAt - now) : 0
+                      const canLaunch = !liveAuction && a.status !== 'LIVE'
+                      return (
+                        <div
+                          key={a.id}
+                          className={`p-3.5 space-y-2.5 ${a.status === 'LIVE' ? 'bg-blue-50/40' : ''}`}
+                        >
+                          <div className="flex gap-3">
+                            <ProductArtwork product={prod} size="sm" showAuctionTag />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="line-clamp-2 text-xs font-bold text-slate-900">
+                                  {prod.title}
+                                </div>
+                                <AuctionStatusBadge status={a.status} />
+                              </div>
+                              <div className="mt-1 flex items-baseline justify-between gap-2 text-xs">
+                                <span className="tabular-nums font-extrabold text-[#FE2C55]">
+                                  {formatYuan(a.currentPrice)}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {a.status === 'LIVE'
+                                    ? `剩 ${formatCountdown(remainingMs)}`
+                                    : `${formatShortDuration(a.rule.durationSec)} · 延时${a.rule.extendSec}s`}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            {a.status === 'LIVE' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleExplain(a.id)}
+                                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700"
+                                >
+                                  {a.isExplaining ? '取消讲解' : '弹出讲解'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectAuctionId(a.id)}
+                                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-[#1664FF] py-2 text-xs font-semibold text-white"
+                                >
+                                  出价管理
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!canLaunch}
+                                  onClick={() => setLaunchTarget({ product: prod, rule: a.rule })}
+                                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-[#1664FF] py-2 text-xs font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
+                                >
+                                  <Play className="h-3.5 w-3.5" />
+                                  {a.status === 'PREVIEW' ? '开始竞拍' : '再次开拍'}
+                                </button>
+                                {a.bidCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectAuctionId(a.id)}
+                                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600"
+                                  >
+                                    流水
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
                         <tr>

@@ -26,8 +26,8 @@ export function WinModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white text-zinc-900 shadow-2xl animate-slide-up">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4 backdrop-blur-sm">
+      <div className="relative w-full max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white text-zinc-900 shadow-2xl animate-slide-up">
         {/* Golden Douyin Celebratory Banner */}
         <div className="relative bg-gradient-to-br from-amber-400 via-orange-400 to-[#FE2C55] px-6 py-6 text-center text-white">
           <button
@@ -37,7 +37,7 @@ export function WinModal() {
           >
             <X className="h-4 w-4" />
           </button>
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md shadow-inner">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-t-2xl sm:rounded-2xl bg-white/20 backdrop-blur-md shadow-inner">
             <Gavel className="h-7 w-7 text-amber-100" />
           </div>
           <h2 className="text-xl font-extrabold tracking-tight">恭喜竞拍成功！</h2>
@@ -45,7 +45,7 @@ export function WinModal() {
         </div>
 
         <div className="p-6 space-y-4">
-          <div className="rounded-2xl bg-zinc-50 p-4 border border-zinc-100">
+          <div className="rounded-2xl bg-zinc-50 p-0 sm:p-4 border border-zinc-100">
             <div className="text-sm font-semibold text-zinc-900">{order.productTitle}</div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xs text-zinc-500">落槌成交价（默认包邮）</span>

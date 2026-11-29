@@ -61,13 +61,13 @@ export function ProductArtwork({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/75" />
 
         {/* Centered Gallery Showcase (safe zone well above bottom HUD) */}
-        <div className="relative z-10 flex flex-col items-center text-center px-6 pt-14 pb-44 sm:pb-48">
+        <div className="relative z-10 flex flex-col items-center text-center px-4 sm:px-6 pt-12 sm:pt-14 pb-36 sm:pb-48">
           <div className="group relative mb-5">
             <div
               className="pointer-events-none absolute -inset-3 rounded-[28px] blur-2xl opacity-35 transition-opacity group-hover:opacity-50"
               style={{ background: visual.accent }}
             />
-            <div className="relative h-56 w-56 sm:h-64 sm:w-64 lg:h-72 lg:w-72 overflow-hidden rounded-[24px] bg-black/40 shadow-2xl ring-1 ring-white/20">
+            <div className="relative h-40 w-40 sm:h-60 sm:w-60 lg:h-72 lg:w-72 overflow-hidden rounded-[24px] bg-black/40 shadow-2xl ring-1 ring-white/20">
               {hasPhoto ? (
                 <img
                   src={imgSrc}
@@ -89,10 +89,10 @@ export function ProductArtwork({
             {visual.badge} · {visual.origin}
           </span>
 
-          <h2 className="mt-3 max-w-xl text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-md">
+          <h2 className="mt-2.5 sm:mt-3 max-w-xl text-base sm:text-2xl font-bold line-clamp-1 sm:line-clamp-2 tracking-tight text-white drop-shadow-md">
             {product.title}
           </h2>
-          <p className="mt-1.5 max-w-lg text-xs sm:text-sm text-white/80">
+          <p className="mt-1 max-w-lg text-[11px] sm:text-sm text-white/80 line-clamp-1">
             {product.subtitle} · {visual.spec}
           </p>
         </div>

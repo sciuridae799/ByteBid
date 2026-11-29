@@ -81,7 +81,7 @@ export function LiveRoomPage() {
     <div className="bg-[#0b0d13] text-white lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden">
       <div className="mx-auto grid max-w-[1600px] grid-cols-1 lg:grid-cols-[1fr_416px] lg:h-full">
         {/* LEFT: Full-bleed Immersive Douyin Live Stage */}
-        <section className="relative flex h-[580px] sm:h-[640px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
+        <section className="relative flex h-[430px] sm:h-[580px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
           {activeProduct ? (
             <ProductArtwork product={activeProduct} size="stage" className="absolute inset-0 h-full w-full" />
           ) : (
@@ -156,7 +156,7 @@ export function LiveRoomPage() {
 
           {/* Bottom HUD: High-Contrast Danmaku Left + Floating Douyin ExplainCard Right */}
           <div className="relative z-20 mt-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-4 sm:p-5 bg-gradient-to-t from-black/85 via-black/40 to-transparent">
-            <div className="max-w-sm space-y-1.5">
+            <div className="hidden sm:block max-w-sm space-y-1.5">
               {feed.slice(0, 4).reverse().map((ev) => (
                 <div
                   key={ev.id}
@@ -182,7 +182,7 @@ export function LiveRoomPage() {
             </div>
 
             {liveAuction && liveProduct && liveAuction.isExplaining && (
-              <div className="self-end">
+              <div className="w-full sm:w-auto flex justify-end sm:self-end">
                 <ExplainCard
                   auction={liveAuction}
                   product={liveProduct}
@@ -200,7 +200,7 @@ export function LiveRoomPage() {
           ref={bidPanelRef}
           className="flex flex-col bg-[#12151f] lg:h-full lg:overflow-hidden"
         >
-          <div className="grid shrink-0 grid-cols-3 border-b border-white/10 px-3 pt-3">
+          <div className="sticky top-14 z-30 lg:static grid shrink-0 grid-cols-3 border-b border-white/10 bg-[#12151f]/95 backdrop-blur-md px-3 pt-3">
             {(
               [
                 { key: 'bid', label: '实时出价', icon: Gavel, badge: liveAuction ? 'LIVE' : null },

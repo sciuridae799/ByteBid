@@ -195,7 +195,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
             type="button"
             disabled={!isLive || bidAmount <= minBid}
             onClick={() => adjustAmount(-step)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -207,7 +207,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
             type="button"
             disabled={!isLive || (buyout !== null && bidAmount >= buyout)}
             onClick={() => adjustAmount(step)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/15 disabled:opacity-30"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -238,7 +238,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           type="button"
           disabled={!isLive || isLeading || submitting}
           onClick={() => void handleSubmit()}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-all ${
+          className={`flex w-full items-center justify-center gap-2 rounded-xl min-h-[48px] py-3.5 text-sm font-bold transition-all ${
             !isLive
               ? 'bg-white/10 text-white/40 cursor-not-allowed'
               : isLeading

@@ -56,7 +56,7 @@ export function ExplainCard({
   return (
     <div
       className={`overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/15 backdrop-blur-md ${
-        compact ? 'w-[248px]' : 'w-[292px] sm:w-[310px]'
+        compact ? 'w-[248px]' : 'w-full max-w-[310px]'
       }`}
     >
       {/* Top Douyin Live Atmosphere Pill */}

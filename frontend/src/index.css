@@ -69,3 +69,10 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.55);
 }
+
+button, a, input, select {
+  touch-action: manipulation;
+}
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

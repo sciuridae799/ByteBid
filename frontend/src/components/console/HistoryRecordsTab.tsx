@@ -63,7 +63,56 @@ export function HistoryRecordsTab({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-2.5">
+        {current.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white py-10 text-center text-xs text-slate-400">
+            暂无符合条件的竞拍历史记录
+          </div>
+        ) : (
+          current.map((a) => {
+            const product = products.find((p) => p.id === a.productId)
+            const order = orders.find((o) => o.auctionId === a.id)
+            return (
+              <div key={a.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 text-xs">
+                <div className="flex gap-2.5">
+                  {product && <ProductArtwork product={product} size="xs" showAuctionTag />}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-slate-900 line-clamp-1">{product?.title ?? a.productId}</span>
+                      <AuctionStatusBadge status={a.status} />
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                      <span>落槌 <strong className="text-slate-900">{a.status === 'SOLD' ? formatYuan(a.currentPrice) : '—'}</strong> ({a.bidCount}次)</span>
+                      <span>{a.endedAt ? formatDateTime(a.endedAt) : '—'}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2">
+                  {order ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-slate-700">{maskUserName(order.winnerName)}</span>
+                      <OrderStatusBadge status={order.status} />
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">无成交订单</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onInspectBids(a.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-[#1664FF]"
+                  >
+                    <FileText className="h-3 w-3" />
+                    出价流水
+                  </button>
+                </div>
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
             <tr>
