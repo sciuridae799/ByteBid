@@ -53,7 +53,7 @@ struct BotStatusResp {
 service ByteBidService {
     // Public read & auth
     SnapshotResp GetSnapshot(1: EmptyReq req) (api.get="/api/v1/snapshot")
-    user.DemoAccountsResp ListDemoAccounts(1: EmptyReq req) (api.get="/api/v1/auth/demo-accounts")
+    user.DemoAccountsResp ListDemoAccounts(1: EmptyReq req) (api.get="/api/v1/auth/accounts")
     user.AuthResp Register(1: user.RegisterReq req) (api.post="/api/v1/auth/register")
     user.AuthResp Login(1: user.LoginReq req) (api.post="/api/v1/auth/login")
     user.AuthResp QuickLogin(1: user.QuickLoginReq req) (api.post="/api/v1/auth/quick-login")

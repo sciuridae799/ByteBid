@@ -521,7 +521,7 @@ export function normalizeSnapshot(snap: AuctionSnapshot): AuctionSnapshot {
 
 export const authApi = {
   listDemoAccounts: async (): Promise<AuthUser[]> => {
-    const res = await requestJson<{ accounts: AuthUser[] }>('/api/v1/auth/demo-accounts')
+    const res = await requestJson<{ accounts: AuthUser[] }>('/api/v1/auth/accounts')
     return res.accounts ?? []
   },
   login: (username: string, password: string) =>

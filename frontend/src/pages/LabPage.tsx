@@ -26,6 +26,7 @@ import {
   type LabMetricsResp,
   type LabRunRecord,
   type LabScenario,
+  type AccountStats,
   type LabStatusResp,
 } from '@/api/lab'
 import type { BotStatus } from '@/types/auction'
@@ -51,14 +52,14 @@ const SCENARIOS: {
   {
     key: 'hot_bid',
     title: '热点单品 · 并发抢拍',
-    subtitle: '多买家并发出价同一 LIVE 场次，实测 Redis Lua 原子锁、幂等与零超卖',
+    subtitle: '压测前自动在 MySQL 批量创建与 VU 等量的独立真实买家并签发 JWT，测完自动清理',
     badge: 'Redis Lua',
     accent: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
   },
   {
     key: 'mixed_live',
     title: '混合全链路压测',
-    subtitle: '60% 围观读 + 20% 并发抢拍 + 20% WebSocket 实时长连接同步施压',
+    subtitle: '60% 围观读 + 20% 独立真实账号抢拍 + 20% WebSocket 长连接，测完自动清理临时账号',
     badge: 'HTTP + WS',
     accent: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
   },
@@ -77,6 +78,8 @@ export function LabPage() {
 
   const [status, setStatus] = useState<LabStatusResp | null>(null)
   const [metricsResp, setMetricsResp] = useState<LabMetricsResp | null>(null)
+  const [accountStats, setAccountStats] = useState<AccountStats | null>(null)
+  const [accountBusy, setAccountBusy] = useState(false)
   const [botStatus, setBotStatus] = useState<BotStatus>({
     running: false,
     intervalMs: 1200,
@@ -100,14 +103,16 @@ export function LabPage() {
 
   const pullAll = async () => {
     try {
-      const [st, m, bot] = await Promise.all([
+      const [st, m, bot, accStats] = await Promise.all([
         labApi.getStatus(),
         labApi.getMetrics(),
         labApi.getBotStatus(),
+        labApi.getAccountStats(),
       ])
       setStatus(st)
       setMetricsResp(m)
       setBotStatus(bot)
+      setAccountStats(accStats)
     } catch {
       // Keep previous telemetry if transient network hiccup
     }
@@ -167,6 +172,36 @@ export function LabPage() {
       showToast('info', '已停止陪拍 Bot')
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : '停止 Bot 失败')
+    }
+  }
+
+  const handleSeedAccounts = async (count: number) => {
+    setAccountBusy(true)
+    try {
+      const res = await labApi.seedLoadAccounts(count)
+      await pullAll()
+      showToast('success', `已在 MySQL 批量生成 ${res.count} 个独立压测买家账号`)
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : '生成压测账号失败')
+    } finally {
+      setAccountBusy(false)
+    }
+  }
+
+  const handleCleanupAccounts = async () => {
+    setAccountBusy(true)
+    try {
+      const res = await labApi.cleanupLoadAccounts()
+      await refresh()
+      await pullAll()
+      showToast(
+        'info',
+        `已清理压测账号 ${res.deletedUsers} 个、出价 ${res.deletedBids} 条、订单 ${res.deletedOrders} 笔`,
+      )
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : '清理压测账号失败')
+    } finally {
+      setAccountBusy(false)
     }
   }
 
@@ -669,10 +704,36 @@ export function LabPage() {
 
             {/* Sandbox Utilities & Multi-window Launcher */}
             <div className="rounded-2xl border border-slate-800 bg-[#0d1320] p-4 space-y-3">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-sky-400" />
-                演练与数据控制工具箱
-              </h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-sky-400" />
+                  压测账号池与演练工具箱
+                </h2>
+                <span className="text-[11px] tabular-nums text-slate-400">
+                  真实账号 <strong className="text-white">{accountStats?.realCount ?? '—'}</strong> · 压测临时{' '}
+                  <strong className={accountStats && accountStats.loadtestCount > 0 ? 'text-amber-300' : 'text-emerald-400'}>
+                    {accountStats?.loadtestCount ?? 0}
+                  </strong>
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <button
+                  type="button"
+                  disabled={accountBusy}
+                  onClick={() => void handleSeedAccounts(vus)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                >
+                  批量生成 {vus} 个压测账号
+                </button>
+                <button
+                  type="button"
+                  disabled={accountBusy}
+                  onClick={() => void handleCleanupAccounts()}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  一键清理压测账号与数据
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <button
                   type="button"

@@ -3,6 +3,7 @@ package lab
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"time"
@@ -36,6 +37,41 @@ func RegisterRoutes(h *server.Hertz, svc *service.AuctionService) {
 	g.GET("/metrics", func(ctx context.Context, c *app.RequestContext) {
 		proxyRequest(ctx, c, http.MethodGet, loadgenBaseURL+"/metrics-summary")
 	})
+
+	// Real loadtest virtual account pool lifecycle (Setup -> 1 VU = 1 Real User -> Teardown)
+	g.GET("/accounts/stats", func(ctx context.Context, c *app.RequestContext) {
+		stats, err := svc.GetAccountStats(ctx)
+		if err != nil {
+			c.JSON(consts.StatusInternalServerError, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, stats)
+	})
+	g.POST("/accounts/seed", func(ctx context.Context, c *app.RequestContext) {
+		var body struct {
+			Count int `json:"count"`
+		}
+		_ = json.Unmarshal(c.Request.Body(), &body)
+		accounts, err := svc.SeedLoadTestAccounts(ctx, body.Count)
+		if err != nil {
+			c.JSON(consts.StatusInternalServerError, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, utils.H{
+			"count":    len(accounts),
+			"accounts": accounts,
+		})
+	})
+	cleanupHandler := func(ctx context.Context, c *app.RequestContext) {
+		res, err := svc.CleanupLoadTestAccounts(ctx)
+		if err != nil {
+			c.JSON(consts.StatusInternalServerError, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, res)
+	}
+	g.DELETE("/accounts", cleanupHandler)
+	g.POST("/accounts/cleanup", cleanupHandler)
 
 	// Open sandbox controls for /lab (Bot & Demo Reset)
 	g.GET("/bot/status", func(ctx context.Context, c *app.RequestContext) {

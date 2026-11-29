@@ -14,15 +14,17 @@ export const options = {
 };
 
 export function setup() {
-  const buyerUsernames = ['lin', 'chen', 'su', 'zhou', 'tang'];
+  const seedRes = http.post(
+    `${BASE}/api/v1/lab/accounts/seed`,
+    JSON.stringify({ count: VUS }),
+    { headers: { 'Content-Type': 'application/json' } }
+  );
   const tokens = [];
-  for (const u of buyerUsernames) {
-    const r = http.post(
-      `${BASE}/api/v1/auth/login`,
-      JSON.stringify({ username: u, password: '123456' }),
-      { headers: { 'Content-Type': 'application/json' } }
-    );
-    if (r.status === 200 && r.json().token) tokens.push(r.json().token);
+  if (seedRes.status === 200) {
+    const body = seedRes.json();
+    for (const acc of (body.accounts || [])) {
+      if (acc.token) tokens.push(acc.token);
+    }
   }
   const snap = http.get(`${BASE}/api/v1/snapshot`).json();
   const live = (snap.auctions || []).find((a) => a.status === 'LIVE');
@@ -36,7 +38,6 @@ export function setup() {
 export default function (data) {
   const role = __VU % 5;
   if (role === 0) {
-    // 20% VUs hold live WebSocket connections receiving real-time room broadcasts
     const res = ws.connect(WS_URL, {}, function (socket) {
       socket.on('open', () => {
         socket.send(JSON.stringify({ type: 'PING', ts: Date.now() }));
@@ -45,9 +46,8 @@ export default function (data) {
     });
     check(res, { 'ws connected 101': (r) => r && r.status === 101 });
   } else if (role === 1 && data.auctionId && data.tokens.length > 0) {
-    // 20% VUs place concurrent bids
-    const token = data.tokens[(__VU + __ITER) % data.tokens.length];
-    const amount = data.basePrice + 50 + ((__ITER * 10 + __VU) * 20);
+    const token = data.tokens[(__VU - 1) % data.tokens.length];
+    const amount = data.basePrice + 50 + ((__ITER * VUS + __VU) * 20);
     const res = http.post(
       `${BASE}/api/v1/auctions/${data.auctionId}/bids`,
       JSON.stringify({ amount, requestId: `k6m_${__VU}_${__ITER}_${Date.now()}` }),
@@ -62,11 +62,14 @@ export default function (data) {
     check(res, { 'bid http 200': (r) => r.status === 200 });
     sleep(0.15);
   } else {
-    // 60% VUs simulate viewers reading live room snapshot
     const res = http.get(`${BASE}/api/v1/snapshot`, {
       tags: { name: 'GET /api/v1/snapshot' },
     });
     check(res, { 'snapshot 200': (r) => r.status === 200 });
     sleep(0.1);
   }
+}
+
+export function teardown() {
+  http.del(`${BASE}/api/v1/lab/accounts`);
 }

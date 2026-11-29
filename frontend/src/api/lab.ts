@@ -37,6 +37,17 @@ export interface LabStatusResp {
   history: LabRunRecord[]
 }
 
+export interface AccountStats {
+  realCount: number
+  loadtestCount: number
+}
+
+export interface CleanupLoadAccountsResp {
+  deletedUsers: number
+  deletedBids: number
+  deletedOrders: number
+}
+
 export interface LabMetricsResp {
   ts: number
   metrics: {
@@ -107,6 +118,16 @@ export const labApi = {
     }),
   stopBot: () =>
     reqJSON<BotStatus>('/api/v1/lab/bot/stop', {
+      method: 'POST',
+    }),
+  getAccountStats: () => reqJSON<AccountStats>('/api/v1/lab/accounts/stats'),
+  seedLoadAccounts: (count: number) =>
+    reqJSON<{ count: number }>('/api/v1/lab/accounts/seed', {
+      method: 'POST',
+      body: JSON.stringify({ count }),
+    }),
+  cleanupLoadAccounts: () =>
+    reqJSON<CleanupLoadAccountsResp>('/api/v1/lab/accounts/cleanup', {
       method: 'POST',
     }),
   resetDemo: () =>

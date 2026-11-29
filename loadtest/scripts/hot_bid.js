@@ -23,21 +23,21 @@ function ruleStep(p) {
 }
 
 export function setup() {
-  const buyerUsernames = ['lin', 'chen', 'su', 'zhou', 'tang'];
+  // 1. Seed N real buyer accounts in MySQL (1 VU = 1 distinct real buyer + real JWT)
+  const seedRes = http.post(
+    `${BASE}/api/v1/lab/accounts/seed`,
+    JSON.stringify({ count: VUS }),
+    { headers: { 'Content-Type': 'application/json' } }
+  );
   const tokens = [];
-  for (const u of buyerUsernames) {
-    const r = http.post(
-      `${BASE}/api/v1/auth/login`,
-      JSON.stringify({ username: u, password: '123456' }),
-      { headers: { 'Content-Type': 'application/json' } }
-    );
-    if (r.status === 200) {
-      const body = r.json();
-      if (body && body.token) tokens.push(body.token);
+  if (seedRes.status === 200) {
+    const body = seedRes.json();
+    for (const acc of (body.accounts || [])) {
+      if (acc.token) tokens.push(acc.token);
     }
   }
 
-  // Ensure there is an active LIVE auction
+  // 2. Ensure there is an active LIVE auction
   let snap = http.get(`${BASE}/api/v1/snapshot`).json();
   let live = (snap.auctions || []).find((a) => a.status === 'LIVE');
   if (!live) {
@@ -88,9 +88,9 @@ export default function (data) {
     sleep(0.5);
     return;
   }
-  const token = data.tokens[(__VU + __ITER) % data.tokens.length];
-  // Compute an escalating candidate price to trigger genuine Lua accepts & realistic contention
-  const bump = ((__ITER * data.tokens.length + __VU) * 20);
+  // Strict 1 VU = 1 unique real buyer account
+  const token = data.tokens[(__VU - 1) % data.tokens.length];
+  const bump = ((__ITER * VUS + __VU) * 20);
   const amount = data.basePrice + ruleStep(data.basePrice) + bump;
   const reqId = `k6_${__VU}_${__ITER}_${Date.now()}`;
 
@@ -111,4 +111,9 @@ export default function (data) {
     'http 200 handled by Lua': (r) => r.status === 200,
   });
   sleep(0.08);
+}
+
+export function teardown() {
+  // Automatically clean up temporary loadtest accounts, bids, and orders
+  http.del(`${BASE}/api/v1/lab/accounts`);
 }

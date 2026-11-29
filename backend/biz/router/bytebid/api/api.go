@@ -39,7 +39,7 @@ func Register(r *server.Hertz) {
 			}
 			{
 				_auth := _v1.Group("/auth", _authMw()...)
-				_auth.GET("/demo-accounts", append(_listdemoaccountsMw(), api.ListDemoAccounts)...)
+				_auth.GET("/accounts", append(_listdemoaccountsMw(), api.ListDemoAccounts)...)
 				_auth.POST("/login", append(_loginMw(), api.Login)...)
 				_auth.GET("/me", append(_getmeMw(), api.GetMe)...)
 				_auth.POST("/quick-login", append(_quickloginMw(), api.QuickLogin)...)
