@@ -145,7 +145,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
               }`}
             >
               <Clock className="h-3.5 w-3.5 shrink-0" />
-              {isLive ? formatCountdown(remainingMs) : auction.status === 'SOLD' ? '已成交' : '已结束'}
+              {isLive ? formatCountdown(remainingMs) : auction.status === 'PREVIEW' ? '即将开拍' : auction.status === 'SOLD' ? '已成交' : '已流拍'}
             </div>
           </div>
         </div>
@@ -247,7 +247,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           }`}
         >
           {!isLive ? (
-            '本场竞拍已结束'
+            auction.status === 'PREVIEW' ? '即将开拍，敬请期待' : '本场竞拍已结束'
           ) : isLeading ? (
             <>
               <ShieldCheck className="h-4 w-4" />

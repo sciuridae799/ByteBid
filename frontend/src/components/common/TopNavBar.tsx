@@ -63,11 +63,11 @@ export function TopNavBar() {
             : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
-      <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6">
         {/* LEFT: Brand Logo + ByteBid + CN/BOE Switcher */}
-        <div className="flex items-center gap-2.5 justify-self-start min-w-0">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 justify-self-start">
           <Link to="/live" className="flex shrink-0 items-center gap-2.5 group">
-            <BrandLogo className="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
+            <BrandLogo className="h-7 w-7 sm:h-8 sm:w-8 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex flex-col leading-none">
               <span className="whitespace-nowrap text-[15px] font-extrabold tracking-tight">
                 ByteBid
@@ -210,7 +210,7 @@ export function TopNavBar() {
         <div className="flex shrink-0 items-center justify-self-end gap-2.5">
 
           <span
-            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
+            className={`hidden sm:inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
               wsState === 'connected'
                 ? isDark
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/20'
@@ -244,7 +244,7 @@ export function TopNavBar() {
                 >
                   {currentUser.avatarText}
                 </span>
-                <span className="max-w-[78px] sm:max-w-[110px] truncate leading-none">{currentUser.name}</span>
+                <span className="max-w-[84px] sm:max-w-[110px] truncate leading-none">{currentUser.name}</span>
                 <span
                   className={`hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
                     currentUser.role === 'MERCHANT'

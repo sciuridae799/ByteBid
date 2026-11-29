@@ -81,7 +81,7 @@ export function LiveRoomPage() {
     <div className="bg-[#0b0d13] text-white lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden">
       <div className="mx-auto grid max-w-[1600px] grid-cols-1 lg:grid-cols-[1fr_416px] lg:h-full">
         {/* LEFT: Full-bleed Immersive Douyin Live Stage */}
-        <section className="relative flex h-[430px] sm:h-[580px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
+        <section className="relative flex min-h-[430px] sm:min-h-0 sm:h-[580px] lg:h-full flex-col justify-between overflow-hidden border-b border-white/10 lg:border-b-0 lg:border-r">
           {activeProduct ? (
             <ProductArtwork product={activeProduct} size="stage" className="absolute inset-0 h-full w-full" />
           ) : (
@@ -89,8 +89,8 @@ export function LiveRoomPage() {
           )}
 
           {/* Top-Left Streamer Pill + Top-Right Status */}
-          <div className="relative z-20 p-4 sm:p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative z-20 p-3 sm:p-5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div className="flex items-center gap-3 rounded-full bg-black/55 py-1.5 pl-2 pr-3 backdrop-blur-md border border-white/15 shadow-lg">
                 <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#FE2C55] to-orange-500 text-sm font-extrabold text-white ring-2 ring-[#FE2C55]/50">
                   B
