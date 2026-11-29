@@ -234,6 +234,124 @@ func (c *Client) SettleAuctionAtomic(ctx context.Context, auctionID, reason stri
 	}, nil
 }
 
+type AuctionHotState struct {
+	Status        string
+	IsExplaining  bool
+	CurrentPrice  int64
+	BidCount      int32
+	ViewerCount   int32
+	LeaderUserID  string
+	LeaderName    string
+	EndAt         int64
+	EndedAt       int64
+	EndReason     string
+	ExtendedCount int32
+	Version       int64
+}
+
+func (h *AuctionHotState) ApplyToRow(row *mysql.AuctionRow) {
+	if h == nil || row == nil || h.Version < row.Version {
+		return
+	}
+	if h.Status != "" {
+		row.Status = h.Status
+	}
+	row.IsExplaining = h.IsExplaining
+	row.CurrentPrice = h.CurrentPrice
+	row.BidCount = h.BidCount
+	row.ViewerCount = h.ViewerCount
+	if h.LeaderUserID != "" {
+		lid := h.LeaderUserID
+		lname := h.LeaderName
+		row.LeaderUserID = &lid
+		row.LeaderName = &lname
+	}
+	if h.EndAt > 0 {
+		v := h.EndAt
+		row.EndAt = &v
+	}
+	if h.EndedAt > 0 {
+		v := h.EndedAt
+		row.EndedAt = &v
+	}
+	if h.EndReason != "" {
+		v := h.EndReason
+		row.EndReason = &v
+	}
+	row.ExtendedCount = h.ExtendedCount
+	row.Version = h.Version
+}
+
+func (c *Client) ActiveAuctionIDs(ctx context.Context) ([]string, error) {
+	return c.RDB.ZRange(ctx, c.KeyActiveEnds(), 0, -1).Result()
+}
+
+func (c *Client) GetAuctionHotState(ctx context.Context, id string) (*AuctionHotState, error) {
+	m, err := c.GetAuctionHotStates(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	return m[id], nil
+}
+
+func (c *Client) GetAuctionHotStates(ctx context.Context, ids []string) (map[string]*AuctionHotState, error) {
+	out := make(map[string]*AuctionHotState, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	pipe := c.RDB.Pipeline()
+	cmds := make(map[string]*goredis.SliceCmd, len(ids))
+	for _, id := range ids {
+		cmds[id] = pipe.HMGet(ctx, c.KeyAuction(id),
+			"status", "is_explaining", "current_price", "bid_count", "viewer_count",
+			"leader_user_id", "leader_name", "end_at", "ended_at", "end_reason",
+			"extended_count", "version",
+		)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && err != goredis.Nil {
+		return nil, err
+	}
+	for id, cmd := range cmds {
+		vals, err := cmd.Result()
+		if err != nil || len(vals) < 12 || vals[0] == nil {
+			continue
+		}
+		status := toStr(vals[0])
+		if status == "" {
+			continue
+		}
+		out[id] = &AuctionHotState{
+			Status:        status,
+			IsExplaining:  toStr(vals[1]) == "1",
+			CurrentPrice:  parseI64(toStr(vals[2])),
+			BidCount:      int32(parseI64(toStr(vals[3]))),
+			ViewerCount:   int32(parseI64(toStr(vals[4]))),
+			LeaderUserID:  toStr(vals[5]),
+			LeaderName:    toStr(vals[6]),
+			EndAt:         parseI64(toStr(vals[7])),
+			EndedAt:       parseI64(toStr(vals[8])),
+			EndReason:     toStr(vals[9]),
+			ExtendedCount: int32(parseI64(toStr(vals[10]))),
+			Version:       parseI64(toStr(vals[11])),
+		}
+	}
+	return out, nil
+}
+
+func toStr(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch x := v.(type) {
+	case string:
+		return x
+	case []byte:
+		return string(x)
+	default:
+		return fmt.Sprint(x)
+	}
+}
+
 func (c *Client) PopDueAuctions(ctx context.Context, nowMs int64) ([]string, error) {
 	return c.RDB.ZRangeByScore(ctx, c.KeyActiveEnds(), &goredis.ZRangeBy{
 		Min: "-inf",

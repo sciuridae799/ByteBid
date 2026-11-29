@@ -27,8 +27,9 @@ func NewRunner(repo *mysql.Repo, redisClient *rdal.Client, svc *service.AuctionS
 }
 
 func (r *Runner) Start(ctx context.Context) {
-	r.wg.Add(3)
+	r.wg.Add(4)
 	go r.runBidStreamConsumer(ctx)
+	go r.runAuctionSnapshotSyncer(ctx)
 	go r.runSettlementScheduler(ctx)
 	go r.runOrderTimeoutReaper(ctx)
 }
@@ -102,37 +103,61 @@ func (r *Runner) persistStreamMsg(ctx context.Context, vals map[string]any) erro
 		RequestID:       str("request_id"),
 		CreatedAt:       i64("created_at"),
 	}
-	if err := r.repo.InsertBidIgnoreDup(ctx, bid); err != nil {
-		return err
+	return r.repo.InsertBidIgnoreDup(ctx, bid)
+}
+
+func (r *Runner) runAuctionSnapshotSyncer(ctx context.Context) {
+	defer r.wg.Done()
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+
+	lastSynced := make(map[string]int64)
+	for {
+		select {
+		case <-ctx.Done():
+			flushCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			r.syncActiveAuctionSnapshots(flushCtx, lastSynced)
+			cancel()
+			return
+		case <-ticker.C:
+			r.syncActiveAuctionSnapshots(ctx, lastSynced)
+		}
+	}
+}
+
+func (r *Runner) syncActiveAuctionSnapshots(ctx context.Context, lastSynced map[string]int64) {
+	activeIDs, err := r.redis.ActiveAuctionIDs(ctx)
+	if err != nil || len(activeIDs) == 0 {
+		clear(lastSynced)
+		return
 	}
 
-	endAt := i64("end_at")
-	endedAt := i64("ended_at")
-	endReason := str("end_reason")
-	status := str("status")
-	leaderID := bid.UserID
-	leaderName := bid.UserName
+	hotMap, err := r.redis.GetAuctionHotStates(ctx, activeIDs)
+	if err != nil {
+		slog.Warn("sync auction snapshots: read redis hot state failed", "err", err)
+		return
+	}
 
-	auc := &mysql.AuctionRow{
-		ID:            bid.AuctionID,
-		Status:        status,
-		IsExplaining:  status == "LIVE",
-		CurrentPrice:  bid.Amount,
-		BidCount:      int32(i64("bid_count")),
-		ViewerCount:   int32(i64("viewer_count")),
-		LeaderUserID:  &leaderID,
-		LeaderName:    &leaderName,
-		EndAt:         &endAt,
-		ExtendedCount: int32(i64("extended_count")),
-		Version:       i64("version"),
+	activeSet := make(map[string]struct{}, len(activeIDs))
+	for _, id := range activeIDs {
+		activeSet[id] = struct{}{}
+		hot, ok := hotMap[id]
+		if !ok || hot.Version <= lastSynced[id] {
+			continue
+		}
+		row := &mysql.AuctionRow{ID: id}
+		hot.ApplyToRow(row)
+		if err := r.repo.UpdateAuctionHotState(ctx, row); err != nil {
+			slog.Error("sync auction snapshot to mysql failed", "auction_id", id, "err", err)
+			continue
+		}
+		lastSynced[id] = hot.Version
 	}
-	if endedAt > 0 {
-		auc.EndedAt = &endedAt
+	for id := range lastSynced {
+		if _, ok := activeSet[id]; !ok {
+			delete(lastSynced, id)
+		}
 	}
-	if endReason != "" {
-		auc.EndReason = &endReason
-	}
-	return r.repo.UpdateAuctionHotState(ctx, auc)
 }
 
 func (r *Runner) updateStreamLag(ctx context.Context) {

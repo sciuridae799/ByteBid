@@ -162,15 +162,7 @@ redis.call("XADD", streamKey, "MAXLEN", "~", 50000, "*",
   "is_buyout", tostring(isBuyout),
   "triggered_extend", tostring(triggeredExtend),
   "request_id", requestId,
-  "created_at", tostring(nowMs),
-  "status", newStatus,
-  "bid_count", tostring(newBidCount),
-  "viewer_count", tostring(newViewerCount),
-  "end_at", tostring(newEndAt),
-  "ended_at", tostring(endedAt),
-  "end_reason", endReason,
-  "extended_count", tostring(newExtendedCount),
-  "version", tostring(newVersion)
+  "created_at", tostring(nowMs)
 )
 
 return {

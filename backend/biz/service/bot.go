@@ -169,6 +169,10 @@ func (s *AuctionService) executeSingleBotBid(ctx context.Context, auctionID stri
 	if err != nil || row.Status != "LIVE" {
 		return false
 	}
+	s.overlayAuctionHotState(ctx, row)
+	if row.Status != "LIVE" {
+		return false
+	}
 	if row.EndAt != nil && time.Now().UnixMilli() >= *row.EndAt {
 		return false
 	}

@@ -128,6 +128,10 @@ func (r *Repo) ClearAllExplaining(ctx context.Context) error {
 	return r.db.WithContext(ctx).Model(&AuctionRow{}).Where("is_explaining = ?", true).Update("is_explaining", false).Error
 }
 
+func (r *Repo) UpdateAuctionExplaining(ctx context.Context, id string, explaining bool) error {
+	return r.db.WithContext(ctx).Model(&AuctionRow{}).Where("id = ?", id).Update("is_explaining", explaining).Error
+}
+
 func (r *Repo) UpdateAuctionHotState(ctx context.Context, row *AuctionRow) error {
 	return r.db.WithContext(ctx).Model(&AuctionRow{}).Where("id = ? AND version <= ?", row.ID, row.Version).Updates(map[string]any{
 		"status":         row.Status,

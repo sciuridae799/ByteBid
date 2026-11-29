@@ -89,11 +89,42 @@ func (s *AuctionService) ListProducts(ctx context.Context, q, category string) (
 	return &aucpb.ListProductsResp{Products: out}, nil
 }
 
+func (s *AuctionService) overlayAuctionHotState(ctx context.Context, row *mysql.AuctionRow) {
+	if row == nil || row.Status != "LIVE" {
+		return
+	}
+	if hot, err := s.redis.GetAuctionHotState(ctx, row.ID); err == nil && hot != nil {
+		hot.ApplyToRow(row)
+	}
+}
+
+func (s *AuctionService) overlayAuctionsHotState(ctx context.Context, rows []mysql.AuctionRow) {
+	liveIDs := make([]string, 0, 8)
+	for i := range rows {
+		if rows[i].Status == "LIVE" {
+			liveIDs = append(liveIDs, rows[i].ID)
+		}
+	}
+	if len(liveIDs) == 0 {
+		return
+	}
+	hotMap, err := s.redis.GetAuctionHotStates(ctx, liveIDs)
+	if err != nil {
+		return
+	}
+	for i := range rows {
+		if hot, ok := hotMap[rows[i].ID]; ok {
+			hot.ApplyToRow(&rows[i])
+		}
+	}
+}
+
 func (s *AuctionService) ListAuctions(ctx context.Context) (*aucpb.ListAuctionsResp, error) {
 	auctions, err := s.repo.ListAuctions(ctx)
 	if err != nil {
 		return nil, err
 	}
+	s.overlayAuctionsHotState(ctx, auctions)
 	out := make([]*aucpb.AuctionSession, 0, len(auctions))
 	for i := range auctions {
 		out = append(out, toAuctionDTO(&auctions[i]))
@@ -412,8 +443,9 @@ func (s *AuctionService) ToggleExplain(ctx context.Context, auctionID string) (*
 	if err != nil {
 		return nil, err
 	}
+	s.overlayAuctionHotState(ctx, row)
 	row.IsExplaining = !row.IsExplaining
-	if err := s.repo.SaveAuction(ctx, row); err != nil {
+	if err := s.repo.UpdateAuctionExplaining(ctx, row.ID, row.IsExplaining); err != nil {
 		return nil, err
 	}
 	_ = s.redis.UpdateExplaining(ctx, row.ID, row.IsExplaining)
@@ -604,6 +636,10 @@ func (s *AuctionService) settleAuction(
 	row.ViewerCount = out.ViewerCount
 	row.ExtendedCount = out.ExtendedCount
 	row.Version = out.Version
+	if out.EndAt > 0 {
+		endAt := out.EndAt
+		row.EndAt = &endAt
+	}
 	row.EndedAt = &now
 	row.EndReason = &reason
 	if out.LeaderUserID != "" {
