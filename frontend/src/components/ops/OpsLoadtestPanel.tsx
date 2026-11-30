@@ -26,15 +26,15 @@ import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { formatDateTime } from '@/utils/format'
 
 const SCENARIOS = [
-  { key: 'read_snapshot', label: '高并发读快照', desc: 'GET /auctions · 开环 QPS 测读路径吞吐上限' },
-  { key: 'hot_bid', label: '单品热点抢拍', desc: 'POST /bids · 开环 QPS 测 Redis Lua 原子竞价与 Stream 落库' },
-  { key: 'mixed_live', label: '直播间全链路混合', desc: 'WS 长连 + 刷榜 + 出价 · 开环 QPS 测综合水位' },
+  { key: 'read_snapshot', label: '刷商品列表（纯读）', plain: '模拟大量观众不停刷新拍品列表' },
+  { key: 'hot_bid', label: '多人抢同一件拍品（出价）', plain: '模拟多人同时争抢同一件在拍商品出价' },
+  { key: 'mixed_live', label: '模拟真实直播间（综合）', plain: '模拟真实直播间（围观刷列表 + 实时推送 + 竞价出价）' },
 ]
 
 const PROFILES = [
-  { key: 'light', label: '轻压 · 50 QPS / 15s', targetRps: 50, durationSec: 15 },
-  { key: 'medium', label: '中压 · 150 QPS / 30s', targetRps: 150, durationSec: 30 },
-  { key: 'breakpoint', label: '寻拐点 · 400 QPS / 45s', targetRps: 400, durationSec: 45 },
+  { key: 'light', label: '50 QPS · 15秒', targetRps: 50, durationSec: 15 },
+  { key: 'medium', label: '150 QPS · 30秒', targetRps: 150, durationSec: 30 },
+  { key: 'breakpoint', label: '400 QPS · 45秒', targetRps: 400, durationSec: 45 },
 ]
 
 function normalizePct(v: number): number {
@@ -260,7 +260,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                开环恒定 QPS
+                固定流量
               </button>
               <button
                 type="button"
@@ -272,7 +272,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                开环阶梯寻拐点
+                逐步加压
               </button>
             </div>
 
@@ -290,7 +290,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                   </option>
                 ))}
                 <option value="custom">
-                  自定义 · {targetRps} QPS / {durationSec}s
+                  自定义 · {targetRps} QPS · {durationSec}秒
                 </option>
               </select>
               <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
@@ -316,7 +316,7 @@ export function OpsLoadtestPanel({ env }: Props) {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                 <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-500" />
                 施压中 · 目标 {ltStatus?.current?.targetRps || ltStatus?.current?.vus} QPS ·{' '}
-                {ltStatus?.current?.mode === 'ramp' ? '阶梯' : '恒定'}
+                {ltStatus?.current?.mode === 'ramp' ? '逐步加压' : '固定'}
               </span>
             )}
 
@@ -328,7 +328,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                 className="inline-flex h-8 items-center gap-1.5 rounded-md bg-rose-600 px-3.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
               >
                 <Square className="h-3 w-3 fill-current" />
-                紧急熔断
+                停止压测
               </button>
             ) : (
               <button
@@ -344,12 +344,13 @@ export function OpsLoadtestPanel({ env }: Props) {
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span>
-            {SCENARIOS.find((s) => s.key === scenario)?.desc} · 染色头 <code className="font-mono">X-ByteBid-Loadtest: 1</code>
-          </span>
-          <span>SLA 门禁：P99 ≤ 150ms · 5xx &lt; 1% · 4 项一致性对账全过（5xx ≥ 10% 自动熔断）</span>
-        </div>
+        <p className="mt-2 text-xs text-slate-400">
+          本次计划：{SCENARIOS.find((s) => s.key === scenario)?.plain}，
+          {mode === 'ramp'
+            ? `${durationSec} 秒内从 ${Math.max(5, Math.floor(targetRps * 0.15))} → ${targetRps} 请求/秒逐步加压`
+            : `以每秒 ${targetRps} 个请求的固定速度持续 ${durationSec} 秒`}
+          ；报错过多自动停止，结束后自动核对数据无丢单、无超卖。
+        </p>
 
         {customOpen && !isRunning && (
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs">
@@ -428,7 +429,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">5xx 错误率 / 丢弃迭代</div>
+          <div className="text-[11px] text-slate-400">服务端错误率（5xx）</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span
               className={`tabular-nums text-xl font-bold ${
@@ -444,7 +445,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">SLA + 一致性综合门禁</div>
+          <div className="text-[11px] text-slate-400">压测达标结论</div>
           <div className="mt-1 flex items-center gap-1.5">
             {isRunning ? (
               <span className="text-sm font-semibold text-[#1664FF]">压测评估中...</span>
@@ -489,7 +490,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         />
         <ArgosChartCard
           title="BOE 响应延迟分位（P50 / P95 / P99）"
-          description="开环阶梯加压下观察延迟拐点与尾延迟走势"
+          description="开环逐步加压加压下观察延迟拐点与尾延迟走势"
           data={metrics ? { unit: 'ms', series: metrics.latencySeries } : null}
           height={205}
           compact
@@ -501,7 +502,7 @@ export function OpsLoadtestPanel({ env }: Props) {
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-            <span>交易一致性自动对账（Reconciliation）</span>
+            <span>压测后数据一致性核对</span>
             {activeReconcile && (
               <span
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -526,7 +527,7 @@ export function OpsLoadtestPanel({ env }: Props) {
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-45 cursor-pointer"
           >
             <RefreshCw className={`h-3 w-3 ${reconciling ? 'animate-spin' : ''}`} />
-            {reconciling ? '对账中...' : '立即对账'}
+            {reconciling ? '核对中...' : '立即核对'}
           </button>
         </div>
 
@@ -561,7 +562,7 @@ export function OpsLoadtestPanel({ env }: Props) {
           </div>
         ) : (
           <div className="px-4 py-4 text-xs text-slate-400">
-            每次压测结束自动执行 4 项对账（Stream 积压归零 / Redis↔MySQL 终态一致 / 价格严格单调与幂等 / 订单唯一零超卖），也可随时点右上角「立即对账」。
+            每次压测结束自动执行 4 项对账（Stream 积压归零 / Redis↔MySQL 终态一致 / 价格严格单调与幂等 / 订单唯一零超卖），也可随时点右上角「立即核对」。
           </div>
         )}
       </div>
@@ -680,8 +681,8 @@ export function OpsLoadtestPanel({ env }: Props) {
                   <th className="w-9 px-3 py-2 text-center font-medium">对比</th>
                   <th className="px-3 py-2 font-medium">时间</th>
                   <th className="px-3 py-2 font-medium">场景 / 标签</th>
-                  <th className="px-3 py-2 font-medium">开环规格</th>
-                  <th className="px-3 py-2 font-medium">SLA / 对账</th>
+                  <th className="px-3 py-2 font-medium">压测规格</th>
+                  <th className="px-3 py-2 font-medium">结论 / 核对</th>
                   <th className="px-3 py-2 text-right font-medium">实测 RPS</th>
                   <th className="px-3 py-2 text-right font-medium">P95</th>
                   <th className="px-3 py-2 text-right font-medium">P99</th>
@@ -717,7 +718,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                       </td>
                       <td className="px-3 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                         <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] text-slate-600">
-                          {r.mode === 'ramp' ? '阶梯' : '恒定'}
+                          {r.mode === 'ramp' ? '逐步加压' : '固定'}
                         </span>
                         {r.targetRps ? `${r.targetRps} QPS` : `${r.vus} VU`} · {r.durationSec}s
                       </td>
