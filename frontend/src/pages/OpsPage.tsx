@@ -175,25 +175,28 @@ export function OpsPage() {
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
       {/* Argos-style Top Context & Sub-Tab Strip */}
-      <div className="sticky top-14 z-30 border-b border-slate-200 bg-white">
+      <div className="sticky top-14 z-30 border-b border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 sm:px-6">
-          {/* Left: Service Badge + Horizontal Sub-Tabs */}
+          {/* Left: Service Identity + Clean Sub-Tabs */}
           <div className="flex items-center gap-4 overflow-x-auto no-scrollbar">
-            <div className="hidden lg:flex items-center gap-2 py-2.5 pr-2 border-r border-slate-200 shrink-0">
-              <span className="text-sm font-bold text-slate-900 tracking-tight">观测诊断</span>
-              <span className="font-mono text-xs font-semibold text-slate-600">bytebid.api</span>
+            <div className="hidden lg:flex items-center gap-2 py-2.5 pr-4 border-r border-slate-200/80 shrink-0">
+              <span className="text-[13.5px] font-bold text-slate-900 tracking-tight">观测诊断</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                bytebid.api
+              </span>
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
                   env === 'prod'
-                    ? 'bg-[#1664FF] text-white'
-                    : 'bg-amber-500 text-white'
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+                    : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200'
                 }`}
               >
+                <span className={`h-1.5 w-1.5 rounded-full ${env === 'prod' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                 {env === 'prod' ? 'Online' : 'BOE'}
               </span>
             </div>
 
-            <nav className="flex items-center gap-1">
+            <nav className="flex items-center gap-1.5">
               {SUB_TABS.map((item) => {
                 const active = tab === item.key
                 return (
@@ -201,15 +204,15 @@ export function OpsPage() {
                     key={item.key}
                     type="button"
                     onClick={() => setTab(item.key)}
-                    className={`relative whitespace-nowrap px-3 py-3 text-[13px] font-medium transition-colors cursor-pointer ${
+                    className={`relative whitespace-nowrap px-3 py-3 text-[13px] transition-colors cursor-pointer ${
                       active
                         ? 'font-semibold text-[#1664FF]'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'font-medium text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {item.label}
                     {active && (
-                      <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#1664FF]" />
+                      <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-[#1664FF]" />
                     )}
                   </button>
                 )
@@ -217,32 +220,40 @@ export function OpsPage() {
             </nav>
           </div>
 
-          {/* Right: Env Selector + Time Window Picker + Refresh */}
-          <div className="flex items-center gap-2 py-2 shrink-0">
-            <select
-              value={env}
-              onChange={(e) => setEnv(e.target.value as 'prod' | 'boe')}
-              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
-            >
-              <option value="prod">China-North (Prod)</option>
-              <option value="boe">BOE-Offline (Test)</option>
-            </select>
+          {/* Right: Unified 32px Arco-style Env Switcher + Time Window + Refresh */}
+          <div className="flex items-center gap-2 py-1.5 shrink-0">
+            <div className="relative inline-flex items-center">
+              <span
+                className={`pointer-events-none absolute left-2.5 h-2 w-2 rounded-full ${
+                  env === 'prod' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              <select
+                value={env}
+                onChange={(e) => setEnv(e.target.value as 'prod' | 'boe')}
+                className="h-8 appearance-none rounded-md border border-slate-200/90 bg-slate-50/70 pl-6 pr-7 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-white focus:border-[#1664FF] focus:bg-white focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all"
+              >
+                <option value="boe">BOE (Test)</option>
+                <option value="prod">CN (Prod)</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+            </div>
 
-            <div className="inline-flex h-7 items-center rounded border border-slate-200 bg-white text-xs text-slate-700">
+            <div className="inline-flex h-8 items-center rounded-md border border-slate-200/90 bg-white text-xs text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.02)] overflow-hidden">
               <button
                 type="button"
                 onClick={() => cycleRange(1)}
                 title="扩大时间窗"
-                className="flex h-full items-center px-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-r border-slate-200"
+                className="flex h-full w-7 items-center justify-center text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-r border-slate-200/80 transition-colors cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              <span className="inline-flex items-center gap-1 px-2">
-                <Clock className="h-3 w-3 text-slate-400" />
+              <div className="relative inline-flex h-full items-center">
+                <Clock className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
                 <select
                   value={range}
                   onChange={(e) => setRange(e.target.value)}
-                  className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                  className="h-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-slate-700 hover:bg-slate-50/70 focus:outline-none cursor-pointer"
                 >
                   {RANGE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -250,12 +261,13 @@ export function OpsPage() {
                     </option>
                   ))}
                 </select>
-              </span>
+                <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+              </div>
               <button
                 type="button"
                 onClick={() => cycleRange(-1)}
                 title="缩小时间窗"
-                className="flex h-full items-center px-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-l border-slate-200"
+                className="flex h-full w-7 items-center justify-center text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-l border-slate-200/80 transition-colors cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -265,7 +277,7 @@ export function OpsPage() {
               type="button"
               onClick={() => void fetchActiveTab()}
               title="立即刷新"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-[#1664FF] transition-colors cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#1664FF]' : ''}`} />
             </button>
@@ -284,81 +296,107 @@ export function OpsPage() {
         {/* ==================== TAB 1: OVERVIEW (1:1 Argos Layout) ==================== */}
         {tab === 'overview' && (
           <>
-            {/* Filter Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Refined Arco-style Filter Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={methodFilter}
-                  onChange={(e) => setMethodFilter(e.target.value)}
-                  className="h-8 min-w-[170px] rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none"
-                >
-                  <option value="">method 请选择</option>
-                  {(overview?.meta.methods ?? []).map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={methodFilter}
+                    onChange={(e) => setMethodFilter(e.target.value)}
+                    className={`h-8 min-w-[176px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
+                      methodFilter ? 'font-medium text-slate-800' : 'text-slate-400'
+                    }`}
+                  >
+                    <option value="">接口 method 请选择</option>
+                    {(overview?.meta.methods ?? []).map((m) => (
+                      <option key={m} value={m} className="text-slate-800">
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
+                </div>
 
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-8 min-w-[130px] rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none"
-                >
-                  <option value="">status 请选择</option>
-                  <option value="2xx">2xx 成功</option>
-                  <option value="4xx">4xx 客户端错误</option>
-                  <option value="5xx">5xx 服务端错误</option>
-                </select>
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className={`h-8 min-w-[136px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
+                      statusFilter ? 'font-medium text-slate-800' : 'text-slate-400'
+                    }`}
+                  >
+                    <option value="">状态码 请选择</option>
+                    <option value="2xx" className="text-slate-800">2xx 成功</option>
+                    <option value="4xx" className="text-slate-800">4xx 客户端错误</option>
+                    <option value="5xx" className="text-slate-800">5xx 服务端错误</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
+                </div>
 
-                <span className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-600">
-                  <Filter className="h-3.5 w-3.5 text-slate-400" />
-                  <span className="tabular-nums font-medium">{activeFilterCount}</span>
+                <span
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${
+                    activeFilterCount > 0
+                      ? 'border-blue-200 bg-blue-50/70 text-[#1664FF] font-semibold'
+                      : 'border-slate-200/90 bg-white text-slate-500'
+                  }`}
+                >
+                  <Filter className="h-3.5 w-3.5 opacity-75" />
+                  <span className="tabular-nums">{activeFilterCount}</span>
                 </span>
 
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900 cursor-pointer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200/90 bg-white px-3 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-3 w-3 text-slate-400" />
                   重置
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                <label className="inline-flex items-center gap-1.5">
-                  <span className="text-slate-500">降采样</span>
-                  <span title="按时间间隔对时序采样点进行降采样聚合" className="text-slate-400 cursor-help">
-                    <HelpCircle className="h-3.5 w-3.5" />
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="inline-flex h-8 items-center rounded-md border border-slate-200/90 bg-white overflow-hidden">
+                  <span className="inline-flex h-full items-center gap-1 border-r border-slate-200/80 bg-slate-50/80 px-2.5 text-[11px] font-medium text-slate-500">
+                    降采样
+                    <span title="按时间间隔对时序采样点进行降采样聚合" className="text-slate-400 cursor-help">
+                      <HelpCircle className="h-3 w-3" />
+                    </span>
                   </span>
-                  <select
-                    value={step}
-                    onChange={(e) => setStep(e.target.value)}
-                    className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-[#1664FF] focus:outline-none"
-                  >
-                    {STEP_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <div className="relative inline-flex h-full items-center">
+                    <select
+                      value={step}
+                      onChange={(e) => setStep(e.target.value)}
+                      className="h-full appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                    >
+                      {STEP_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+                  </div>
+                </div>
 
-                <label className="inline-flex items-center gap-1.5">
-                  <span className="text-slate-500">环比</span>
-                  <select
-                    value={compare}
-                    onChange={(e) => setCompare(e.target.value as 'none' | '1h' | '1d')}
-                    className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-[#1664FF] focus:outline-none"
-                  >
-                    {COMPARE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="inline-flex h-8 items-center rounded-md border border-slate-200/90 bg-white overflow-hidden">
+                  <span className="inline-flex h-full items-center border-r border-slate-200/80 bg-slate-50/80 px-2.5 text-[11px] font-medium text-slate-500">
+                    环比
+                  </span>
+                  <div className="relative inline-flex h-full items-center">
+                    <select
+                      value={compare}
+                      onChange={(e) => setCompare(e.target.value as 'none' | '1h' | '1d')}
+                      className="h-full appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                    >
+                      {COMPARE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -905,24 +943,30 @@ export function OpsPage() {
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={logJob}
-                  onChange={(e) => setLogJob(e.target.value)}
-                  className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
-                >
-                  <option value="all">全部来源</option>
-                  <option value="auction-backend">auction-backend</option>
-                  <option value="nginx">nginx</option>
-                </select>
-                <select
-                  value={logLevel}
-                  onChange={(e) => setLogLevel(e.target.value)}
-                  className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
-                >
-                  <option value="all">全部级别</option>
-                  <option value="error">仅 Error / 5xx</option>
-                  <option value="warn">Warn 及以上</option>
-                </select>
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={logJob}
+                    onChange={(e) => setLogJob(e.target.value)}
+                    className="h-8 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">全部来源</option>
+                    <option value="auction-backend">auction-backend</option>
+                    <option value="nginx">nginx</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+                </div>
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={logLevel}
+                    onChange={(e) => setLogLevel(e.target.value)}
+                    className="h-8 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">全部级别</option>
+                    <option value="error">仅 Error / 5xx</option>
+                    <option value="warn">Warn 及以上</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
+                </div>
                 <div className="relative w-60">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input

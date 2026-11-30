@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Info,
   Maximize2,
+  ChevronDown,
   X,
 } from 'lucide-react'
 import type { OpsChartData } from '@/api/ops'
@@ -255,17 +256,20 @@ export function ArgosChartCard({
               </span>
             )}
             {selectOptions && selectValue && onSelectChange && (
-              <select
-                value={selectValue}
-                onChange={(e) => onSelectChange(e.target.value)}
-                className="ml-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-medium text-slate-600 hover:border-slate-200 hover:bg-slate-50 focus:border-[#1664FF] focus:outline-none cursor-pointer"
-              >
-                {selectOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative ml-1 inline-flex items-center">
+                <select
+                  value={selectValue}
+                  onChange={(e) => onSelectChange(e.target.value)}
+                  className="appearance-none rounded-md border border-transparent bg-slate-100/75 py-0.5 pl-2 pr-5 text-[11px] font-medium text-slate-600 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus:border-[#1664FF]/60 focus:bg-white focus:outline-none cursor-pointer transition-colors"
+                >
+                  {selectOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-slate-400" />
+              </div>
             )}
           </div>
 
