@@ -257,6 +257,25 @@ async function fetchJson<T>(url: string): Promise<T> {
 }
 
 
+export interface ReconcileCheck {
+  key: string
+  name: string
+  passed: boolean
+  detail: string
+}
+
+export interface ReconcileReport {
+  passed: boolean
+  checkedAt: number
+  durationMs: number
+  streamPending: number
+  streamLag: number
+  checkedAuctions: number
+  totalBids: number
+  totalOrders: number
+  checks: ReconcileCheck[]
+}
+
 export interface LoadtestSummary {
   totalReqs: number
   rps: number
@@ -270,6 +289,7 @@ export interface LoadtestSummary {
   checksPassRate: number
   server5xxRate?: number
   slaPass?: boolean
+  droppedIterations?: number
   slaReasons?: string[]
 }
 
@@ -290,11 +310,13 @@ export interface LoadtestRunRecord {
   label: string
   tag?: string
   vus: number
+  targetRps?: number
   durationSec: number
   startedAt: number
   finishedAt?: number
   status: 'running' | 'completed' | 'stopped' | 'failed'
   summary?: LoadtestSummary
+  reconcile?: ReconcileReport | null
   error?: string
 }
 
@@ -360,7 +382,8 @@ export const opsApi = {
     env: 'boe'
     scenario: string
     mode?: 'constant' | 'ramp'
-    vus: number
+    vus?: number
+    targetRps: number
     durationSec: number
     tag?: string
   }) => {
@@ -380,6 +403,8 @@ export const opsApi = {
     if (!res.ok) throw new Error(data.error || `停止压测失败 (${res.status})`)
     return data
   },
+
+  reconcileBOE: () => fetchJson<ReconcileReport>('/api/v1/demo/reconcile'),
 
   clearLoadtestHistory: async () => {
     const res = await fetch('/api/v1/ops/loadtest/history', { method: 'DELETE' })

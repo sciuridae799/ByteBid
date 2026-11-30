@@ -7,6 +7,7 @@ import {
   GitCompareArrows,
   Lock,
   Play,
+  RefreshCw,
   ShieldCheck,
   ShieldX,
   SlidersHorizontal,
@@ -19,20 +20,21 @@ import {
   type LoadtestMetricsResp,
   type LoadtestRunRecord,
   type LoadtestStatusResp,
+  type ReconcileReport,
 } from '@/api/ops'
 import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { formatDateTime } from '@/utils/format'
 
 const SCENARIOS = [
-  { key: 'read_snapshot', label: '高并发读快照', desc: 'GET /auctions · 测 Nginx/Hertz/Redis 读极限' },
-  { key: 'hot_bid', label: '单品热点抢拍', desc: 'POST /bids · 测 Redis Lua 原子竞价与 Stream 异步落库' },
-  { key: 'mixed_live', label: '直播间全链路混合', desc: 'WS 长连 + 刷榜 + 出价 · 测 Hub 扇出与 GC 稳定性' },
+  { key: 'read_snapshot', label: '高并发读快照', desc: 'GET /auctions · 开环 QPS 测读路径吞吐上限' },
+  { key: 'hot_bid', label: '单品热点抢拍', desc: 'POST /bids · 开环 QPS 测 Redis Lua 原子竞价与 Stream 落库' },
+  { key: 'mixed_live', label: '直播间全链路混合', desc: 'WS 长连 + 刷榜 + 出价 · 开环 QPS 测综合水位' },
 ]
 
 const PROFILES = [
-  { key: 'light', label: '轻压 · 20 VU / 15s', vus: 20, durationSec: 15 },
-  { key: 'medium', label: '中压 · 50 VU / 30s', vus: 50, durationSec: 30 },
-  { key: 'heavy', label: '摸底 · 100 VU / 45s', vus: 100, durationSec: 45 },
+  { key: 'light', label: '轻压 · 50 QPS / 15s', targetRps: 50, durationSec: 15 },
+  { key: 'medium', label: '中压 · 150 QPS / 30s', targetRps: 150, durationSec: 30 },
+  { key: 'breakpoint', label: '寻拐点 · 400 QPS / 45s', targetRps: 400, durationSec: 45 },
 ]
 
 function normalizePct(v: number): number {
@@ -50,14 +52,14 @@ function evalSLA(r: LoadtestRunRecord | null): { pass: boolean; reasons: string[
   if (err5 >= 1) reasons.push(`5xx ${err5.toFixed(2)}% ≥ 1%`)
   const chk = normalizePct(r.summary.checksPassRate)
   if (chk > 0 && chk < 99) reasons.push(`Checks ${chk.toFixed(1)}% < 99%`)
+  if (r.reconcile && !r.reconcile.passed) reasons.push('数据一致性对账未通过')
   return { pass: reasons.length === 0 && r.summary.totalReqs > 0, reasons }
 }
 
 function pctDelta(base: number, curr: number): string {
   if (base <= 0) return '—'
   const d = ((curr - base) / base) * 100
-  const sign = d > 0 ? '+' : ''
-  return `${sign}${d.toFixed(1)}%`
+  return `${d > 0 ? '+' : ''}${d.toFixed(1)}%`
 }
 
 interface Props {
@@ -67,24 +69,25 @@ interface Props {
 export function OpsLoadtestPanel({ env }: Props) {
   const isBOE = env === 'boe'
 
-  // Compact single-row task launcher state
+  // Open-loop arrival-rate task bar state
   const [scenario, setScenario] = useState<string>('hot_bid')
-  const [mode, setMode] = useState<'constant' | 'ramp'>('constant')
+  const [mode, setMode] = useState<'constant' | 'ramp'>('ramp')
   const [profileKey, setProfileKey] = useState<string>('light')
-  const [vus, setVus] = useState<number>(20)
+  const [targetRps, setTargetRps] = useState<number>(50)
   const [durationSec, setDurationSec] = useState<number>(15)
   const [tag, setTag] = useState<string>('')
   const [customOpen, setCustomOpen] = useState(false)
 
-  // Live execution & metrics state
+  // Live execution, metrics & reconciliation state
   const [ltStatus, setLtStatus] = useState<LoadtestStatusResp | null>(null)
   const [metrics, setMetrics] = useState<LoadtestMetricsResp | null>(null)
+  const [manualReconcile, setManualReconcile] = useState<ReconcileReport | null>(null)
+  const [reconciling, setReconciling] = useState(false)
+  const [reconcileErr, setReconcileErr] = useState<string | null>(null)
   const [chartRange, setChartRange] = useState<'5m' | '10m' | '15m' | '30m'>('10m')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [logsOpen, setLogsOpen] = useState(false)
-
-  // Baseline comparison (select up to 2 runs)
   const [compareIds, setCompareIds] = useState<string[]>([])
 
   const refreshStatus = useCallback(async () => {
@@ -120,7 +123,6 @@ export function OpsLoadtestPanel({ env }: Props) {
     }
   }, [isRunning, refreshStatus, refreshMetrics])
 
-  // Refresh charts once right after a run finishes
   useEffect(() => {
     if (!isRunning && ltStatus?.history?.length) {
       void refreshMetrics()
@@ -131,7 +133,7 @@ export function OpsLoadtestPanel({ env }: Props) {
     setProfileKey(key)
     const p = PROFILES.find((item) => item.key === key)
     if (p) {
-      setVus(p.vus)
+      setTargetRps(p.targetRps)
       setDurationSec(p.durationSec)
     }
   }
@@ -145,7 +147,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         env: 'boe',
         scenario,
         mode,
-        vus: Math.max(1, Math.min(200, Math.round(vus || 20))),
+        targetRps: Math.max(5, Math.min(1500, Math.round(targetRps || 50))),
         durationSec: Math.max(5, Math.min(60, Math.round(durationSec || 15))),
         tag: tag.trim() || undefined,
       })
@@ -171,6 +173,19 @@ export function OpsLoadtestPanel({ env }: Props) {
     }
   }
 
+  const handleManualReconcile = async () => {
+    if (!isBOE || reconciling) return
+    setReconciling(true)
+    setReconcileErr(null)
+    try {
+      setManualReconcile(await opsApi.reconcileBOE())
+    } catch (err) {
+      setReconcileErr(err instanceof Error ? err.message : '对账接口尚未部署到当前 BOE 后端')
+    } finally {
+      setReconciling(false)
+    }
+  }
+
   const toggleCompare = (id: string) => {
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id)
@@ -185,13 +200,16 @@ export function OpsLoadtestPanel({ env }: Props) {
   )
   const latestRun = boeHistory[0] ?? null
   const latestSLA = evalSLA(latestRun)
+  const activeReconcile =
+    manualReconcile && (!latestRun?.reconcile || manualReconcile.checkedAt >= latestRun.reconcile.checkedAt)
+      ? manualReconcile
+      : latestRun?.reconcile ?? null
 
   const comparePair = useMemo(() => {
     if (compareIds.length !== 2) return null
     const a = boeHistory.find((r) => r.id === compareIds[0])
     const b = boeHistory.find((r) => r.id === compareIds[1])
     if (!a?.summary || !b?.summary) return null
-    // Earlier run as baseline, newer run as target
     return a.startedAt <= b.startedAt ? { base: a, curr: b } : { base: b, curr: a }
   }, [compareIds, boeHistory])
 
@@ -204,17 +222,16 @@ export function OpsLoadtestPanel({ env }: Props) {
         <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
           <Lock className="h-3.5 w-3.5 shrink-0" />
           <span>
-            当前环境为 <strong>CN (Prod)</strong>，压测执行已硬锁禁用；切回顶部{' '}
-            <strong>BOE (Test)</strong> 环境后可发起压测。
+            当前环境为 <strong>CN (Prod)</strong>，压测与对账已硬锁禁用；切回顶部{' '}
+            <strong>BOE (Test)</strong> 环境后可执行。
           </span>
         </div>
       )}
 
-      {/* ==================== 1. Single-Row BytePTS Task Control Bar ==================== */}
+      {/* ==================== 1. Single-Row Open-Loop Task Bar ==================== */}
       <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Scenario dropdown */}
             <div className="relative inline-flex items-center">
               <select
                 disabled={isRunning}
@@ -231,7 +248,7 @@ export function OpsLoadtestPanel({ env }: Props) {
               <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
             </div>
 
-            {/* Orthogonal Load Model segmented switch */}
+            {/* Open-Loop Load Model */}
             <div className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
               <button
                 type="button"
@@ -243,7 +260,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                恒定并发
+                开环恒定 QPS
               </button>
               <button
                 type="button"
@@ -255,11 +272,11 @@ export function OpsLoadtestPanel({ env }: Props) {
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                阶梯爬坡
+                开环阶梯寻拐点
               </button>
             </div>
 
-            {/* Intensity profile selector */}
+            {/* Target QPS Profile */}
             <div className="relative inline-flex items-center">
               <select
                 disabled={isRunning}
@@ -273,13 +290,12 @@ export function OpsLoadtestPanel({ env }: Props) {
                   </option>
                 ))}
                 <option value="custom">
-                  自定义 · {vus} VU / {durationSec}s
+                  自定义 · {targetRps} QPS / {durationSec}s
                 </option>
               </select>
               <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-400" />
             </div>
 
-            {/* Custom params popover toggle */}
             <button
               type="button"
               disabled={isRunning}
@@ -295,12 +311,12 @@ export function OpsLoadtestPanel({ env }: Props) {
             </button>
           </div>
 
-          {/* Right actions */}
           <div className="flex items-center gap-2.5">
             {isRunning && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                 <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-500" />
-                施压中 · {ltStatus?.current?.vus} VU · {ltStatus?.current?.mode === 'ramp' ? '阶梯' : '恒定'}
+                施压中 · 目标 {ltStatus?.current?.targetRps || ltStatus?.current?.vus} QPS ·{' '}
+                {ltStatus?.current?.mode === 'ramp' ? '阶梯' : '恒定'}
               </span>
             )}
 
@@ -328,29 +344,27 @@ export function OpsLoadtestPanel({ env }: Props) {
           </div>
         </div>
 
-        {/* Subtle 1-line scenario + SLA rule metadata */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span>
-            {SCENARIOS.find((s) => s.key === scenario)?.desc} · 流量染色 <code className="font-mono">X-ByteBid-Loadtest: 1</code>
+            {SCENARIOS.find((s) => s.key === scenario)?.desc} · 染色头 <code className="font-mono">X-ByteBid-Loadtest: 1</code>
           </span>
-          <span>SLA 门禁：P99 ≤ 150ms · 5xx &lt; 1% · Checks ≥ 99%（5xx ≥ 10% 自动熔断）</span>
+          <span>SLA 门禁：P99 ≤ 150ms · 5xx &lt; 1% · 4 项一致性对账全过（5xx ≥ 10% 自动熔断）</span>
         </div>
 
-        {/* Optional expanded fine-tuning drawer */}
         {customOpen && !isRunning && (
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs">
             <label className="inline-flex items-center gap-1.5 text-slate-500">
-              <span>并发 VUs (1~200)</span>
+              <span>目标 QPS (5~1500)</span>
               <input
                 type="number"
-                min={1}
-                max={200}
-                value={vus}
+                min={5}
+                max={1500}
+                value={targetRps}
                 onChange={(e) => {
-                  setVus(Number(e.target.value))
+                  setTargetRps(Number(e.target.value))
                   setProfileKey('custom')
                 }}
-                className="h-7 w-16 rounded border border-slate-200 bg-white px-2 tabular-nums text-slate-800 focus:border-[#1664FF] focus:outline-none"
+                className="h-7 w-20 rounded border border-slate-200 bg-white px-2 tabular-nums text-slate-800 focus:border-[#1664FF] focus:outline-none"
               />
             </label>
             <label className="inline-flex items-center gap-1.5 text-slate-500">
@@ -374,7 +388,7 @@ export function OpsLoadtestPanel({ env }: Props) {
                 maxLength={32}
                 value={tag}
                 onChange={(e) => setTag(e.target.value)}
-                placeholder="例如：优化前 / Redis池调优后"
+                placeholder="如：优化前 / 池参数调优后"
                 className="h-7 w-48 rounded border border-slate-200 bg-white px-2 text-slate-800 placeholder:text-slate-400 focus:border-[#1664FF] focus:outline-none"
               />
             </label>
@@ -389,20 +403,22 @@ export function OpsLoadtestPanel({ env }: Props) {
         )}
       </div>
 
-      {/* ==================== 2. Live KPI Strip + Real-time Dual Charts ==================== */}
+      {/* ==================== 2. Live KPIs + Dual Charts ==================== */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">{isRunning ? 'BOE 实时吞吐' : '最近一次平均 RPS'}</div>
+          <div className="text-[11px] text-slate-400">{isRunning ? 'BOE 实时吞吐' : '最近实测 RPS'}</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="tabular-nums text-xl font-bold text-[#1664FF]">
               {isRunning ? liveQpsNow.toFixed(1) : latestRun?.summary ? latestRun.summary.rps.toFixed(1) : '—'}
             </span>
-            <span className="text-[11px] text-slate-400">req/s</span>
+            <span className="text-[11px] text-slate-400">
+              {latestRun?.targetRps && !isRunning ? `/ 目标 ${latestRun.targetRps} QPS` : 'req/s'}
+            </span>
           </div>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">{isRunning ? 'BOE 实时 P99' : '最近一次 P99 延迟'}</div>
+          <div className="text-[11px] text-slate-400">{isRunning ? 'BOE 实时 P99' : '最近实测 P99 延迟'}</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="tabular-nums text-xl font-bold text-slate-900">
               {isRunning ? liveP99Now.toFixed(1) : latestRun?.summary ? latestRun.summary.p99Ms.toFixed(1) : '—'}
@@ -412,7 +428,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">最近一次 5xx 错误率</div>
+          <div className="text-[11px] text-slate-400">5xx 错误率 / 丢弃迭代</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span
               className={`tabular-nums text-xl font-bold ${
@@ -422,13 +438,13 @@ export function OpsLoadtestPanel({ env }: Props) {
               {latestRun?.summary ? `${(latestRun.summary.server5xxRate ?? 0).toFixed(2)}%` : '—'}
             </span>
             <span className="text-[11px] text-slate-400">
-              Checks {latestRun?.summary ? `${normalizePct(latestRun.summary.checksPassRate).toFixed(1)}%` : '—'}
+              dropped {latestRun?.summary?.droppedIterations ?? 0}
             </span>
           </div>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] text-slate-400">SLA 门禁结论</div>
+          <div className="text-[11px] text-slate-400">SLA + 一致性综合门禁</div>
           <div className="mt-1 flex items-center gap-1.5">
             {isRunning ? (
               <span className="text-sm font-semibold text-[#1664FF]">压测评估中...</span>
@@ -439,7 +455,10 @@ export function OpsLoadtestPanel({ env }: Props) {
                   PASS · 达标
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-base font-bold text-[#F53F3F]" title={latestSLA.reasons.join('；')}>
+                <span
+                  className="inline-flex items-center gap-1 text-base font-bold text-[#F53F3F]"
+                  title={latestSLA.reasons.join('；')}
+                >
                   <ShieldX className="h-4 w-4 shrink-0" />
                   <span className="truncate">FAIL · {latestSLA.reasons[0] || '未达标'}</span>
                 </span>
@@ -451,13 +470,12 @@ export function OpsLoadtestPanel({ env }: Props) {
         </div>
       </div>
 
-      {/* Inline Real-Time Dual Charts */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
         <ArgosChartCard
           title="BOE 实时吞吐趋势（QPS / 5xx）"
           description="Prometheus 30s 滚动窗口，施压中每 3 秒自动刷新"
           data={metrics ? { unit: 'req/s', series: metrics.qpsSeries } : null}
-          height={210}
+          height={205}
           compact
           selectValue={chartRange}
           selectOptions={[
@@ -471,15 +489,84 @@ export function OpsLoadtestPanel({ env }: Props) {
         />
         <ArgosChartCard
           title="BOE 响应延迟分位（P50 / P95 / P99）"
-          description="实时观察施压拐点与尾延迟波动"
+          description="开环阶梯加压下观察延迟拐点与尾延迟走势"
           data={metrics ? { unit: 'ms', series: metrics.latencySeries } : null}
-          height={210}
+          height={205}
           compact
           onRefresh={() => void refreshMetrics()}
         />
       </div>
 
-      {/* ==================== 3. History Table + 2-Run Baseline Diff + Corner Logs ==================== */}
+      {/* ==================== 3. Post-Loadtest Consistency Reconciliation Board ==================== */}
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+            <span>交易一致性自动对账（Reconciliation）</span>
+            {activeReconcile && (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  activeReconcile.passed
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {activeReconcile.passed ? '4/4 全通过' : '存在不一致'}
+              </span>
+            )}
+            {activeReconcile && (
+              <span className="font-normal text-[11px] text-slate-400">
+                核验于 {formatDateTime(activeReconcile.checkedAt)} · 耗时 {activeReconcile.durationMs}ms
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={!isBOE || reconciling || isRunning}
+            onClick={() => void handleManualReconcile()}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-45 cursor-pointer"
+          >
+            <RefreshCw className={`h-3 w-3 ${reconciling ? 'animate-spin' : ''}`} />
+            {reconciling ? '对账中...' : '立即对账'}
+          </button>
+        </div>
+
+        {reconcileErr && (
+          <div className="border-b border-slate-100 bg-amber-50 px-4 py-2 text-[11px] text-amber-800">
+            {reconcileErr}
+          </div>
+        )}
+
+        {activeReconcile ? (
+          <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {activeReconcile.checks.map((ck) => (
+              <div
+                key={ck.key}
+                className={`rounded-md border p-2.5 text-xs ${
+                  ck.passed
+                    ? 'border-emerald-200/70 bg-emerald-50/40'
+                    : 'border-rose-200 bg-rose-50/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5 font-semibold">
+                  <span className="text-slate-800">{ck.name}</span>
+                  {ck.passed ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{ck.detail}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="px-4 py-4 text-xs text-slate-400">
+            每次压测结束自动执行 4 项对账（Stream 积压归零 / Redis↔MySQL 终态一致 / 价格严格单调与幂等 / 订单唯一零超卖），也可随时点右上角「立即对账」。
+          </div>
+        )}
+      </div>
+
+      {/* ==================== 4. Baseline Diff + History Table ==================== */}
       {comparePair && (
         <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-4 py-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -503,7 +590,7 @@ export function OpsLoadtestPanel({ env }: Props) {
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4 tabular-nums">
             <div>
-              <div className="text-[11px] text-slate-500">吞吐 RPS</div>
+              <div className="text-[11px] text-slate-500">实测 RPS</div>
               <div className="mt-0.5 font-semibold text-slate-900">
                 {comparePair.base.summary!.rps.toFixed(1)} → {comparePair.curr.summary!.rps.toFixed(1)}{' '}
                 <span
@@ -562,9 +649,7 @@ export function OpsLoadtestPanel({ env }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
             <span>历史压测报告（{boeHistory.length}）</span>
-            <span className="font-normal text-[11px] text-slate-400">
-              勾选任意 2 条可做基线对比
-            </span>
+            <span className="font-normal text-[11px] text-slate-400">勾选任意 2 条可做基线对比</span>
           </div>
           <button
             type="button"
@@ -579,15 +664,13 @@ export function OpsLoadtestPanel({ env }: Props) {
 
         {logsOpen && (
           <pre className="max-h-52 overflow-y-auto border-b border-slate-100 bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-slate-200">
-            {(ltStatus?.logs ?? []).length > 0
-              ? ltStatus!.logs.join('\n')
-              : '暂无本次压测控制台输出。'}
+            {(ltStatus?.logs ?? []).length > 0 ? ltStatus!.logs.join('\n') : '暂无本次压测控制台输出。'}
           </pre>
         )}
 
         {boeHistory.length === 0 ? (
           <div className="py-10 text-center text-xs text-slate-400">
-            暂无 BOE 压测记录，在上方选择场景与施压模型后点击「开始压测」。
+            暂无 BOE 压测记录，在上方选择场景与目标 QPS 后点击「开始压测」。
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -597,9 +680,9 @@ export function OpsLoadtestPanel({ env }: Props) {
                   <th className="w-9 px-3 py-2 text-center font-medium">对比</th>
                   <th className="px-3 py-2 font-medium">时间</th>
                   <th className="px-3 py-2 font-medium">场景 / 标签</th>
-                  <th className="px-3 py-2 font-medium">模型与规格</th>
-                  <th className="px-3 py-2 font-medium">SLA</th>
-                  <th className="px-3 py-2 text-right font-medium">RPS</th>
+                  <th className="px-3 py-2 font-medium">开环规格</th>
+                  <th className="px-3 py-2 font-medium">SLA / 对账</th>
+                  <th className="px-3 py-2 text-right font-medium">实测 RPS</th>
                   <th className="px-3 py-2 text-right font-medium">P95</th>
                   <th className="px-3 py-2 text-right font-medium">P99</th>
                   <th className="px-3 py-2 text-right font-medium">5xx</th>
@@ -636,29 +719,42 @@ export function OpsLoadtestPanel({ env }: Props) {
                         <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] text-slate-600">
                           {r.mode === 'ramp' ? '阶梯' : '恒定'}
                         </span>
-                        {r.vus}VU · {r.durationSec}s
+                        {r.targetRps ? `${r.targetRps} QPS` : `${r.vus} VU`} · {r.durationSec}s
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
-                        {sla ? (
-                          sla.pass ? (
-                            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" />
-                              PASS
-                            </span>
+                        <div className="inline-flex items-center gap-1">
+                          {sla ? (
+                            sla.pass ? (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-3 w-3" />
+                                PASS
+                              </span>
+                            ) : (
+                              <span
+                                title={sla.reasons.join('；')}
+                                className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700"
+                              >
+                                <AlertTriangle className="h-3 w-3" />
+                                FAIL
+                              </span>
+                            )
                           ) : (
-                            <span
-                              title={sla.reasons.join('；')}
-                              className="inline-flex items-center gap-1 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700"
-                            >
-                              <AlertTriangle className="h-3 w-3" />
-                              FAIL
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                              {r.status}
                             </span>
-                          )
-                        ) : (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                            {r.status}
-                          </span>
-                        )}
+                          )}
+                          {r.reconcile && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                r.reconcile.passed
+                                  ? 'bg-blue-50 text-[#1664FF]'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {r.reconcile.passed ? '对账4/4' : '对账异常'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-2 text-right font-semibold text-[#1664FF]">
                         {r.summary ? r.summary.rps.toFixed(1) : '—'}

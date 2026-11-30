@@ -90,6 +90,14 @@ func main() {
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check
 	h.GET("/ws", adaptor.HertzHandler(wsHub))
 	h.GET("/metrics", adaptor.HertzHandler(promhttp.Handler()))
+	h.GET("/api/v1/demo/reconcile", func(ctx context.Context, c *app.RequestContext) {
+		report, err := aucSvc.ReconcileBOE(ctx)
+		if err != nil {
+			c.JSON(consts.StatusForbidden, utils.H{"error": err.Error()})
+			return
+		}
+		c.JSON(consts.StatusOK, report)
+	})
 	h.GET("/healthz", func(ctx context.Context, c *app.RequestContext) {
 		c.JSON(consts.StatusOK, utils.H{"status": "ok", "service": "bytebid-api", "env": cfg.Env})
 	})
