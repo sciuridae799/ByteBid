@@ -88,7 +88,9 @@ func main() {
 	// Register Thrift-generated HTTP routes
 	router.GeneratedRegister(h)
 	lab.RegisterRoutes(h, aucSvc, cfg)
-	ops.RegisterRoutes(h, cfg)
+	if cfg.Env == "boe" {
+		ops.RegisterRoutes(h, cfg)
+	}
 	upload.RegisterRoutes(h)
 
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check

@@ -189,19 +189,21 @@ export function TopNavBar() {
             <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
             商家中控台
           </Link>
-          <Link
-            to="/ops"
-            className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-              isOps
-                ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
-                : isDark
-                  ? 'text-white/70 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Activity className="h-3.5 w-3.5 shrink-0" />
-            运维观测台
-          </Link>
+          {isBOE && (
+            <Link
+              to="/ops"
+              className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
+                isOps
+                  ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
+                  : isDark
+                    ? 'text-white/70 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5 shrink-0" />
+              运维观测台
+            </Link>
+          )}
         </nav>
 
         {/* RIGHT: Mobile Switcher + Uniform-Height WS Status + Auth Pill */}

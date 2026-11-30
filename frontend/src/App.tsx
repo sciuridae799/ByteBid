@@ -44,7 +44,8 @@ export default function App() {
 
 function AppShell() {
   const { pathname } = useLocation()
-  const isLive = pathname.startsWith('/live') || pathname === '/'
+  const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
+  const isLive = pathname.startsWith('/live') || pathname === '/' || (!isBOE && pathname.startsWith('/ops'))
   const shellBg = isLive ? 'bg-[#0b0d13]' : 'bg-[#F5F6F8]'
 
   return (
@@ -58,7 +59,16 @@ function AppShell() {
           <Route path="/" element={<Navigate to="/live" replace />} />
           <Route path="/live" element={<LiveRoomPage />} />
           <Route path="/console" element={<ConsolePage />} />
-          <Route path="/ops" element={<Suspense fallback={<div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] flex items-center justify-center text-xs text-slate-400">加载运维观测台...</div>}><OpsPage /></Suspense>} />
+          {isBOE && (
+            <Route
+              path="/ops"
+              element={
+                <Suspense fallback={<div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] flex items-center justify-center text-xs text-slate-400">加载运维观测台...</div>}>
+                  <OpsPage />
+                </Suspense>
+              }
+            />
+          )}
           <Route path="*" element={<Navigate to="/live" replace />} />
         </Routes>
       </div>

@@ -3,8 +3,9 @@ import { Radio, LayoutDashboard, Activity } from 'lucide-react'
 
 export function MobileBottomNav() {
   const { pathname } = useLocation()
+  const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const isLive = pathname.startsWith('/live')
-  const isOps = pathname.startsWith('/ops')
+  const isOps = isBOE && pathname.startsWith('/ops')
   const isConsole = !isLive && !isOps
 
   return (
@@ -16,7 +17,7 @@ export function MobileBottomNav() {
           : 'border-slate-200 bg-white/95 text-slate-500'
       }`}
     >
-      <div className="grid h-14 grid-cols-3">
+      <div className={`grid h-14 ${isBOE ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <Link
           to="/live"
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
@@ -35,15 +36,17 @@ export function MobileBottomNav() {
           <LayoutDashboard className="h-5 w-5" />
           <span>商家中控台</span>
         </Link>
-        <Link
-          to="/ops"
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-            isOps ? 'text-[#1664FF] font-bold' : ''
-          }`}
-        >
-          <Activity className="h-5 w-5" />
-          <span>运维观测台</span>
-        </Link>
+        {isBOE && (
+          <Link
+            to="/ops"
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              isOps ? 'text-[#1664FF] font-bold' : ''
+            }`}
+          >
+            <Activity className="h-5 w-5" />
+            <span>运维观测台</span>
+          </Link>
+        )}
       </div>
     </nav>
   )
