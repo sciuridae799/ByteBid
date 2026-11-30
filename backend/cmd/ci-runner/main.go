@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -356,10 +357,10 @@ func (r *Runner) checkoutSHA(ctx context.Context, job *Job, logBuf *bytes.Buffer
 	var fetchErr error
 	for _, remote := range remotes {
 		for attempt := 1; attempt <= 2; attempt++ {
-			fctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			args := append([]string{
 				"-c", "http.lowSpeedLimit=1000",
-				"-c", "http.lowSpeedTime=15",
+				"-c", "http.lowSpeedTime=10",
 				"fetch", "--prune", remote,
 			}, refSpecs...)
 			fetchErr = r.runCmd(fctx, r.cfg.WorkDir, logBuf, "git", args...)
@@ -658,6 +659,14 @@ func (r *Runner) runCmd(ctx context.Context, dir string, logBuf *bytes.Buffer, n
 	cmd.Dir = dir
 	cmd.Stdout = logBuf
 	cmd.Stderr = logBuf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process != nil {
+			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		return nil
+	}
+	cmd.WaitDelay = 2 * time.Second
 	return cmd.Run()
 }
 
