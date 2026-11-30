@@ -76,3 +76,13 @@ button, a, input, select {
 .safe-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+select.appearance-none {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+select.appearance-none::picker-icon {
+  display: none !important;
+}

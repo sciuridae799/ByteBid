@@ -174,6 +174,43 @@ export interface OpsRuntimeResp {
   }
 }
 
+export interface OpsNodeSummary {
+  instance: string
+  name: string
+  role: string
+  ip: string
+  spec: string
+  up: boolean
+  cpuPct: number
+  memUsedGb: number
+  memTotalGb: number
+  memPct: number
+  diskUsedPct: number
+  load1: number
+  uptimeSec: number
+  components: string[]
+}
+
+export interface OpsTargetRow {
+  job: string
+  instance: string
+  env: string
+  health: string
+  scrapeDurationMs: number
+  lastScrape: string
+}
+
+export interface OpsNodesResp {
+  nodes: OpsNodeSummary[]
+  charts: {
+    cpu: OpsChartData
+    memory: OpsChartData
+    load1: OpsChartData
+    network: OpsChartData
+  }
+  targets: OpsTargetRow[]
+}
+
 export interface OpsConfigResp {
   env: string
   appId: string
@@ -251,6 +288,9 @@ export const opsApi = {
 
   getRuntime: (env: 'prod' | 'boe', range: string, step: string) =>
     fetchJson<OpsRuntimeResp>(`/api/v1/ops/runtime?env=${env}&range=${range}&step=${step}`),
+
+  getNodes: (range: string, step: string) =>
+    fetchJson<OpsNodesResp>(`/api/v1/ops/nodes?range=${range}&step=${step}`),
 
   getConfig: (env: 'prod' | 'boe') =>
     fetchJson<OpsConfigResp>(`/api/v1/ops/config?env=${env}`),

@@ -15,13 +15,16 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Server,
   SlidersHorizontal,
 } from 'lucide-react'
+import { BrandLogo } from '@/components/common/BrandLogo'
 import {
   opsApi,
   type OpsConfigResp,
   type OpsEndpointsResp,
   type OpsLogsResp,
+  type OpsNodesResp,
   type OpsOverviewResp,
   type OpsRuntimeResp,
   type OpsStorageResp,
@@ -30,13 +33,14 @@ import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { AiInspectBar } from '@/components/ops/AiInspectBar'
 import { formatDateTime } from '@/utils/format'
 
-type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'config' | 'logs'
+type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs'
 
 const SUB_TABS: { key: OpsTab; label: string }[] = [
   { key: 'overview', label: '概览' },
   { key: 'endpoints', label: '接口' },
   { key: 'storage', label: '存储' },
   { key: 'runtime', label: 'Runtime' },
+  { key: 'nodes', label: '节点' },
   { key: 'config', label: '配置' },
   { key: 'logs', label: '日志' },
 ]
@@ -72,7 +76,7 @@ function formatUptime(sec: number): string {
 }
 
 export function OpsPage() {
-  const defaultEnv: 'prod' | 'boe' = import.meta.env.VITE_APP_ENV === 'boe' ? 'boe' : 'prod'
+  const defaultEnv: 'prod' | 'boe' = 'boe'
 
   const [tab, setTab] = useState<OpsTab>('overview')
   const [env, setEnv] = useState<'prod' | 'boe'>(defaultEnv)
@@ -95,6 +99,7 @@ export function OpsPage() {
   const [endpoints, setEndpoints] = useState<OpsEndpointsResp | null>(null)
   const [storage, setStorage] = useState<OpsStorageResp | null>(null)
   const [runtime, setRuntime] = useState<OpsRuntimeResp | null>(null)
+  const [nodesData, setNodesData] = useState<OpsNodesResp | null>(null)
   const [configData, setConfigData] = useState<OpsConfigResp | null>(null)
   const [logsData, setLogsData] = useState<OpsLogsResp | null>(null)
 
@@ -125,6 +130,8 @@ export function OpsPage() {
         setStorage(await opsApi.getStorage(env, range, step))
       } else if (tab === 'runtime') {
         setRuntime(await opsApi.getRuntime(env, range, step))
+      } else if (tab === 'nodes') {
+        setNodesData(await opsApi.getNodes(range, step))
       } else if (tab === 'config') {
         setConfigData(await opsApi.getConfig(env))
       } else if (tab === 'logs') {
@@ -173,7 +180,66 @@ export function OpsPage() {
   }, [endpoints, endpointSearch])
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
+    <div className="min-h-screen bg-[#F5F6F8] text-slate-900">
+      {/* Standalone Argos Top Brand Bar (Hosted on 2nd Observability Node 43.139.223.137) */}
+      <header className="sticky top-0 z-40 h-14 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandLogo className="h-8 w-8" />
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[15px] font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
+                ByteBid
+              </span>
+              <span className="h-4 w-px bg-slate-200" />
+              <span className="text-sm font-bold text-slate-800 whitespace-nowrap">运维观测台</span>
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                独立观测节点 · 43.139.223.137
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs shrink-0">
+            <a
+              href="http://118.145.147.65:8000/live"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden md:inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 font-medium text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors"
+            >
+              BOE 测试
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+            <a
+              href="http://118.145.147.65/live"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden md:inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 font-medium text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors"
+            >
+              CN 线上
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+            <a
+              href="http://43.139.223.137:3000"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+            >
+              Grafana
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+            <a
+              href="http://118.145.147.65:8070"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+            >
+              Apollo
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+          </div>
+        </div>
+      </header>
+
       {/* Argos-style Top Context & Sub-Tab Strip */}
       <div className="sticky top-14 z-30 border-b border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 sm:px-6">
@@ -666,7 +732,7 @@ export function OpsPage() {
 
                   <ArgosChartCard
                     title="CPU 使用率"
-                    description="业务节点 (118.145.147.65) 或 Go 进程实时 CPU 占用"
+                    description="1 号业务机 (蓝线) 与 2 号观测机 (绿线) 双机实时 CPU 占用，可切单看 Go 进程"
                     data={overview?.system.cpu}
                     loading={loading}
                     height={145}
@@ -683,7 +749,7 @@ export function OpsPage() {
 
                   <ArgosChartCard
                     title="内存使用率"
-                    description="业务节点 (118.145.147.65) 实时物理内存占用百分比"
+                    description="1 号业务机 (蓝线) 与 2 号观测机 (绿线) 双机物理内存占用对比"
                     data={overview?.system.memory}
                     loading={loading}
                     height={145}
@@ -852,6 +918,143 @@ export function OpsPage() {
               <ArgosChartCard title="WebSocket 实时长连接数" data={runtime?.charts.wsConns} loading={loading} onRefresh={() => void fetchActiveTab()} />
               <ArgosChartCard title="进程 RSS 内存 (MB)" data={runtime?.charts.rssMb} loading={loading} onRefresh={() => void fetchActiveTab()} />
               <ArgosChartCard title="进程打开文件描述符 (FD)" data={runtime?.charts.openFds} loading={loading} onRefresh={() => void fetchActiveTab()} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 5: NODES (Dual-Server Host Telemetry) ==================== */}
+        {tab === 'nodes' && (
+          <div className="space-y-3.5">
+            {/* Dual Server Overview Cards */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              {(nodesData?.nodes ?? []).map((n, idx) => (
+                <div
+                  key={n.instance}
+                  className="rounded-lg border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-lg ${
+                          idx === 0 ? 'bg-blue-50 text-[#1664FF]' : 'bg-emerald-50 text-emerald-600'
+                        }`}
+                      >
+                        <Server className="h-4.5 w-4.5" />
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-bold text-slate-900">{n.name}</h3>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              n.up
+                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+                                : 'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-200'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${n.up ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {n.up ? 'UP' : 'DOWN'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500 font-mono">
+                          {n.ip} · {n.spec} · 运行 {formatUptime(n.uptimeSec)}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      Load {n.load1.toFixed(2)}
+                    </span>
+                  </div>
+
+                  {/* CPU / Memory / Disk Bars */}
+                  <div className="grid grid-cols-3 gap-3 pt-1 text-xs">
+                    {[
+                      { label: 'CPU 使用率', val: `${n.cpuPct.toFixed(1)}%`, pct: n.cpuPct, bar: idx === 0 ? 'bg-[#1664FF]' : 'bg-emerald-500' },
+                      { label: '物理内存', val: `${n.memUsedGb.toFixed(1)} / ${n.memTotalGb.toFixed(1)}G`, pct: n.memPct, bar: n.memPct > 80 ? 'bg-rose-500' : 'bg-[#1664FF]' },
+                      { label: '根磁盘 (/)', val: `${n.diskUsedPct.toFixed(1)}%`, pct: n.diskUsedPct, bar: n.diskUsedPct > 80 ? 'bg-amber-500' : 'bg-slate-600' },
+                    ].map((m) => (
+                      <div key={m.label} className="rounded-md bg-slate-50/80 border border-slate-100 p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500">{m.label}</span>
+                          <span className="tabular-nums font-bold text-slate-800">{m.val}</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div
+                            className={`h-full rounded-full transition-all ${m.bar}`}
+                            style={{ width: `${Math.min(100, Math.max(2, m.pct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Running Components */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {n.components.map((comp) => (
+                      <span
+                        key={comp}
+                        className="rounded border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600"
+                      >
+                        {comp}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 2x2 Dual-Node Comparison Time-Series Charts */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              <ArgosChartCard title="双机 CPU 使用率对比 (%)" data={nodesData?.charts.cpu} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="双机物理内存使用率对比 (%)" data={nodesData?.charts.memory} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="双机系统负载 (Load 1m)" data={nodesData?.charts.load1} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="双机网卡流量 (入 / 出 KB/s)" data={nodesData?.charts.network} loading={loading} showStatsTable height={170} onRefresh={() => void fetchActiveTab()} />
+            </div>
+
+            {/* Prometheus Targets Health Table */}
+            <div className="rounded-lg border border-slate-200/90 bg-white overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+                <span className="font-semibold text-slate-800">
+                  双机采集目标健康状态（{nodesData?.targets.filter((t) => t.health === 'up').length ?? 0} / {nodesData?.targets.length ?? 0} UP）
+                </span>
+                <span className="text-[11px] text-slate-400">数据源：Prometheus activeTargets</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50/60 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2 font-medium">Job</th>
+                      <th className="px-3 py-2 font-medium">Instance</th>
+                      <th className="px-3 py-2 font-medium">环境</th>
+                      <th className="px-3 py-2 font-medium">状态</th>
+                      <th className="px-4 py-2 font-medium text-right">抓取耗时</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(nodesData?.targets ?? []).map((t) => (
+                      <tr key={`${t.job}-${t.instance}`} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2 font-mono font-semibold text-slate-800">{t.job}</td>
+                        <td className="px-3 py-2 font-mono text-slate-600">{t.instance}</td>
+                        <td className="px-3 py-2 text-slate-500">{t.env || 'infra'}</td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              t.health === 'up'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-rose-50 text-rose-600'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${t.health === 'up' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {t.health}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-500">
+                          {t.scrapeDurationMs.toFixed(1)} ms
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

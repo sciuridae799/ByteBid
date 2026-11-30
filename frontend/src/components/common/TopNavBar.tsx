@@ -21,7 +21,6 @@ import { useAuctionStore } from '@/stores/useAuctionStore'
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
-  const isOps = pathname.startsWith('/ops')
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const isDark = isLive
 
@@ -179,7 +178,7 @@ export function TopNavBar() {
           <Link
             to="/console"
             className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-              !isLive && !isOps
+              !isLive
                 ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
                 : isDark
                   ? 'text-white/70 hover:text-white'
@@ -190,19 +189,20 @@ export function TopNavBar() {
             商家中控台
           </Link>
           {isBOE && (
-            <Link
-              to="/ops"
+            <a
+              href="http://43.139.223.137"
+              target="_blank"
+              rel="noreferrer"
               className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-                isOps
-                  ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
-                  : isDark
-                    ? 'text-white/70 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                isDark
+                  ? 'text-white/70 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Activity className="h-3.5 w-3.5 shrink-0" />
               运维观测台
-            </Link>
+              <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+            </a>
           )}
         </nav>
 

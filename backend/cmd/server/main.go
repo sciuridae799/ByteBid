@@ -10,7 +10,6 @@ import (
 	"bytebid/backend/biz/dal/mysql"
 	rdal "bytebid/backend/biz/dal/redis"
 	apihandler "bytebid/backend/biz/handler/bytebid/api"
-	"bytebid/backend/biz/ops"
 	"bytebid/backend/biz/mw"
 	"bytebid/backend/biz/router"
 	"bytebid/backend/biz/service"
@@ -86,9 +85,6 @@ func main() {
 
 	// Register Thrift-generated HTTP routes
 	router.GeneratedRegister(h)
-	if cfg.Env == "boe" {
-		ops.RegisterRoutes(h, cfg)
-	}
 	upload.RegisterRoutes(h)
 
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check

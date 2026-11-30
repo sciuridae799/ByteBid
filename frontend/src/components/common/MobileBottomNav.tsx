@@ -5,8 +5,7 @@ export function MobileBottomNav() {
   const { pathname } = useLocation()
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const isLive = pathname.startsWith('/live')
-  const isOps = isBOE && pathname.startsWith('/ops')
-  const isConsole = !isLive && !isOps
+  const isConsole = !isLive
 
   return (
     <nav
@@ -37,15 +36,15 @@ export function MobileBottomNav() {
           <span>商家中控台</span>
         </Link>
         {isBOE && (
-          <Link
-            to="/ops"
-            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-              isOps ? 'text-[#1664FF] font-bold' : ''
-            }`}
+          <a
+            href="http://43.139.223.137"
+            target="_blank"
+            rel="noreferrer"
+            className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors"
           >
             <Activity className="h-5 w-5" />
             <span>运维观测台</span>
-          </Link>
+          </a>
         )}
       </div>
     </nav>

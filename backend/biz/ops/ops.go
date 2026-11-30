@@ -1,11 +1,9 @@
 package ops
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -15,37 +13,57 @@ import (
 	"sync"
 	"time"
 
-	"bytebid/backend/pkg/config"
-
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 const (
-	promBaseURL        = "http://10.10.0.2:9095/prom"
-	alertmanagerURL    = "http://10.10.0.2:9095/am"
-	lokiBaseURL        = "http://10.10.0.2:3100"
-	apolloConfigURL    = "http://127.0.0.1:8081"
-	apolloAdminURL     = "http://127.0.0.1:8091"
-	appNodeInstance    = "bytebid-app"
+	appNodeInstance = "bytebid-app"
+	obsNodeInstance = "bytebid-monitor"
 )
 
-type Handler struct {
-	cfg        *config.Config
-	httpClient *http.Client
-	llmClient  *http.Client
+type Options struct {
+	DefaultEnv      string
+	PromURL         string
+	AlertmanagerURL string
+	LokiURL         string
+	ApolloConfigURL string
+	ApolloAdminURL  string
+	ApolloPortalURL string
 }
 
-func RegisterRoutes(h *server.Hertz, cfg *config.Config) {
+type Handler struct {
+	opts       Options
+	httpClient *http.Client
+}
+
+func RegisterRoutes(h *server.Hertz, opts Options) {
+	if opts.DefaultEnv == "" {
+		opts.DefaultEnv = "boe"
+	}
+	if opts.PromURL == "" {
+		opts.PromURL = "http://127.0.0.1:9090"
+	}
+	if opts.AlertmanagerURL == "" {
+		opts.AlertmanagerURL = "http://127.0.0.1:9093"
+	}
+	if opts.LokiURL == "" {
+		opts.LokiURL = "http://10.10.0.2:3100"
+	}
+	if opts.ApolloConfigURL == "" {
+		opts.ApolloConfigURL = "http://10.10.0.1:8085/apollo-config"
+	}
+	if opts.ApolloAdminURL == "" {
+		opts.ApolloAdminURL = "http://10.10.0.1:8085/apollo-admin"
+	}
+	if opts.ApolloPortalURL == "" {
+		opts.ApolloPortalURL = "http://118.145.147.65:8070"
+	}
+
 	hd := &Handler{
-		cfg: cfg,
-		httpClient: &http.Client{
-			Timeout: 8 * time.Second,
-		},
-		llmClient: &http.Client{
-			Timeout: 45 * time.Second,
-		},
+		opts:       opts,
+		httpClient: &http.Client{Timeout: 8 * time.Second},
 	}
 
 	g := h.Group("/api/v1/ops")
@@ -53,16 +71,16 @@ func RegisterRoutes(h *server.Hertz, cfg *config.Config) {
 	g.GET("/endpoints", hd.handleEndpoints)
 	g.GET("/storage", hd.handleStorage)
 	g.GET("/runtime", hd.handleRuntime)
+	g.GET("/nodes", hd.handleNodes)
 	g.GET("/config", hd.handleConfig)
 	g.GET("/logs", hd.handleLogs)
-	g.POST("/ai-diagnose", hd.handleAIDiagnose)
 }
 
-// ---------- Shared DTOs ----------
+// ---------- DTOs ----------
 
 type Point struct {
-	Ts  int64    `json:"ts"`  // unix ms
-	Val *float64 `json:"val"` // nil when NaN/Inf
+	Ts  int64    `json:"ts"`
+	Val *float64 `json:"val"`
 }
 
 type Series struct {
@@ -91,8 +109,8 @@ type ChartData struct {
 
 type AnomalyItem struct {
 	ID        string  `json:"id"`
-	Severity  string  `json:"severity"` // critical | warning | info
-	Category  string  `json:"category"` // 流量异常 | 延迟异常 | 可用性异常 | 资源异常 | 中间件异常
+	Severity  string  `json:"severity"`
+	Category  string  `json:"category"`
 	Title     string  `json:"title"`
 	Summary   string  `json:"summary"`
 	Metric    string  `json:"metric"`
@@ -103,17 +121,17 @@ type AnomalyItem struct {
 }
 
 type SLIItem struct {
-	Name    string  `json:"name"`
-	Target  string  `json:"target"`
-	Current string  `json:"current"`
-	Status  string  `json:"status"` // ok | breach | alerting | unconfigured
-	Detail  string  `json:"detail"`
+	Name    string `json:"name"`
+	Target  string `json:"target"`
+	Current string `json:"current"`
+	Status  string `json:"status"`
+	Detail  string `json:"detail"`
 }
 
 type OpsEvent struct {
 	ID       string `json:"id"`
-	Type     string `json:"type"` // apollo | restart | alert
-	Tag      string `json:"tag"`  // TCC | 进程 | 告警
+	Type     string `json:"type"`
+	Tag      string `json:"tag"`
 	Title    string `json:"title"`
 	Desc     string `json:"desc"`
 	Cluster  string `json:"cluster"`
@@ -122,12 +140,12 @@ type OpsEvent struct {
 }
 
 type AlertItem struct {
-	Name        string            `json:"name"`
-	Severity    string            `json:"severity"`
-	State       string            `json:"state"`
-	Summary     string            `json:"summary"`
-	StartsAt    string            `json:"startsAt"`
-	Labels      map[string]string `json:"labels"`
+	Name     string            `json:"name"`
+	Severity string            `json:"severity"`
+	State    string            `json:"state"`
+	Summary  string            `json:"summary"`
+	StartsAt string            `json:"startsAt"`
+	Labels   map[string]string `json:"labels"`
 }
 
 type EndpointRow struct {
@@ -142,12 +160,38 @@ type EndpointRow struct {
 	Err5xxQPS    float64 `json:"err5xxQps"`
 }
 
+type NodeSummary struct {
+	Instance    string   `json:"instance"`
+	Name        string   `json:"name"`
+	Role        string   `json:"role"`
+	IP          string   `json:"ip"`
+	Spec        string   `json:"spec"`
+	Up          bool     `json:"up"`
+	CpuPct      float64  `json:"cpuPct"`
+	MemUsedGb   float64  `json:"memUsedGb"`
+	MemTotalGb  float64  `json:"memTotalGb"`
+	MemPct      float64  `json:"memPct"`
+	DiskUsedPct float64  `json:"diskUsedPct"`
+	Load1       float64  `json:"load1"`
+	UptimeSec   int64    `json:"uptimeSec"`
+	Components  []string `json:"components"`
+}
+
+type TargetRow struct {
+	Job              string  `json:"job"`
+	Instance         string  `json:"instance"`
+	Env              string  `json:"env"`
+	Health           string  `json:"health"`
+	ScrapeDurationMs float64 `json:"scrapeDurationMs"`
+	LastScrape       string  `json:"lastScrape"`
+}
+
 type LogEntry struct {
-	Ts      int64  `json:"ts"`
-	Job     string `json:"job"`
-	Level   string `json:"level"`
-	Line    string `json:"line"`
-	Env     string `json:"env,omitempty"`
+	Ts    int64  `json:"ts"`
+	Job   string `json:"job"`
+	Level string `json:"level"`
+	Line  string `json:"line"`
+	Env   string `json:"env,omitempty"`
 }
 
 // ---------- Helpers ----------
@@ -155,10 +199,7 @@ type LogEntry struct {
 func (h *Handler) resolveEnvAndJob(c *app.RequestContext) (string, string) {
 	env := strings.ToLower(strings.TrimSpace(string(c.Query("env"))))
 	if env != "prod" && env != "boe" {
-		env = h.cfg.Env
-		if env != "prod" && env != "boe" {
-			env = "boe"
-		}
+		env = h.opts.DefaultEnv
 	}
 	if env == "prod" {
 		return "prod", "bytebid-api"
@@ -194,7 +235,6 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 	case "300s", "5m":
 		step = 300
 	default:
-		// Auto step aiming for ~60-120 clean data points
 		switch {
 		case dur <= 15*time.Minute:
 			step = 15
@@ -254,13 +294,12 @@ func compareLabel(compare string) string {
 	}
 }
 
-// ---------- Prometheus & Loki HTTP Clients ----------
+// ---------- Upstream Clients ----------
 
 type promRangeResp struct {
 	Status string `json:"status"`
 	Data   struct {
-		ResultType string `json:"resultType"`
-		Result     []struct {
+		Result []struct {
 			Metric map[string]string `json:"metric"`
 			Values [][]any           `json:"values"`
 		} `json:"result"`
@@ -278,7 +317,7 @@ type promInstantResp struct {
 }
 
 func (h *Handler) queryPromRange(ctx context.Context, expr string, start, end time.Time, step int) ([]Series, error) {
-	u, _ := url.Parse(promBaseURL + "/api/v1/query_range")
+	u, _ := url.Parse(h.opts.PromURL + "/api/v1/query_range")
 	q := u.Query()
 	q.Set("query", expr)
 	q.Set("start", strconv.FormatInt(start.Unix(), 10))
@@ -300,15 +339,9 @@ func (h *Handler) queryPromRange(ctx context.Context, expr string, start, end ti
 	if err := json.NewDecoder(resp.Body).Decode(&pr); err != nil {
 		return nil, err
 	}
-	if pr.Status != "success" {
-		return nil, fmt.Errorf("prom query_range status=%s", pr.Status)
-	}
-
 	out := make([]Series, 0, len(pr.Data.Result))
 	for _, r := range pr.Data.Result {
-		name := formatMetricLabel(r.Metric)
-		s := buildSeries(name, r.Values)
-		out = append(out, s)
+		out = append(out, buildSeries(formatMetricLabel(r.Metric), r.Values))
 	}
 	return out, nil
 }
@@ -317,7 +350,7 @@ func (h *Handler) queryPromInstant(ctx context.Context, expr string) ([]struct {
 	Metric map[string]string
 	Val    float64
 }, error) {
-	u, _ := url.Parse(promBaseURL + "/api/v1/query")
+	u, _ := url.Parse(h.opts.PromURL + "/api/v1/query")
 	q := u.Query()
 	q.Set("query", expr)
 	u.RawQuery = q.Encode()
@@ -369,7 +402,7 @@ func (h *Handler) queryPromScalar(ctx context.Context, expr string) float64 {
 }
 
 func (h *Handler) queryPromLabelValues(ctx context.Context, label, match string) []string {
-	u, _ := url.Parse(promBaseURL + "/api/v1/label/" + label + "/values")
+	u, _ := url.Parse(h.opts.PromURL + "/api/v1/label/" + label + "/values")
 	q := u.Query()
 	if match != "" {
 		q.Add("match[]", match)
@@ -385,14 +418,56 @@ func (h *Handler) queryPromLabelValues(ctx context.Context, label, match string)
 	}
 	defer resp.Body.Close()
 	var parsed struct {
-		Status string   `json:"status"`
-		Data   []string `json:"data"`
+		Data []string `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
 		return nil
 	}
 	sort.Strings(parsed.Data)
 	return parsed.Data
+}
+
+func (h *Handler) fetchPromTargets(ctx context.Context) []TargetRow {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.opts.PromURL+"/api/v1/targets", nil)
+	if err != nil {
+		return nil
+	}
+	resp, err := h.httpClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	var parsed struct {
+		Data struct {
+			ActiveTargets []struct {
+				Labels             map[string]string `json:"labels"`
+				Health             string            `json:"health"`
+				LastScrape         string            `json:"lastScrape"`
+				LastScrapeDuration float64           `json:"lastScrapeDuration"`
+			} `json:"activeTargets"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil
+	}
+	rows := make([]TargetRow, 0, len(parsed.Data.ActiveTargets))
+	for _, t := range parsed.Data.ActiveTargets {
+		rows = append(rows, TargetRow{
+			Job:              t.Labels["job"],
+			Instance:         t.Labels["instance"],
+			Env:              t.Labels["env"],
+			Health:           t.Health,
+			ScrapeDurationMs: round2(t.LastScrapeDuration * 1000),
+			LastScrape:       t.LastScrape,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Job != rows[j].Job {
+			return rows[i].Job < rows[j].Job
+		}
+		return rows[i].Instance < rows[j].Instance
+	})
+	return rows
 }
 
 func buildSeries(name string, rawVals [][]any) Series {
@@ -435,14 +510,7 @@ func buildSeries(name string, rawVals [][]any) Series {
 	} else {
 		minV = 0
 	}
-	return Series{
-		Name:    name,
-		Current: round3(last),
-		Avg:     avg,
-		Max:     round3(maxV),
-		Min:     round3(minV),
-		Points:  pts,
-	}
+	return Series{Name: name, Current: round3(last), Avg: avg, Max: round3(maxV), Min: round3(minV), Points: pts}
 }
 
 func emptySeries(name string, start, end time.Time, step int, fill float64) Series {
@@ -451,14 +519,7 @@ func emptySeries(name string, start, end time.Time, step int, fill float64) Seri
 		v := fill
 		pts = append(pts, Point{Ts: t * 1000, Val: &v})
 	}
-	return Series{
-		Name:    name,
-		Current: fill,
-		Avg:     fill,
-		Max:     fill,
-		Min:     fill,
-		Points:  pts,
-	}
+	return Series{Name: name, Current: fill, Avg: fill, Max: fill, Min: fill, Points: pts}
 }
 
 func formatMetricLabel(m map[string]string) string {
@@ -474,8 +535,8 @@ func formatMetricLabel(m map[string]string) string {
 		}
 		return path
 	}
-	if result, ok := m["result"]; ok {
-		return result
+	if inst, ok := m["instance"]; ok {
+		return inst
 	}
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -503,10 +564,8 @@ func round3(v float64) float64 {
 	return math.Round(v*1000) / 1000
 }
 
-// ---------- Alertmanager & Loki & Apollo Clients ----------
-
 func (h *Handler) fetchAlerts(ctx context.Context) []AlertItem {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, alertmanagerURL+"/api/v2/alerts", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.opts.AlertmanagerURL+"/api/v2/alerts", nil)
 	if err != nil {
 		return nil
 	}
@@ -550,7 +609,7 @@ func (h *Handler) fetchAlerts(ctx context.Context) []AlertItem {
 }
 
 func (h *Handler) queryLokiMetricRange(ctx context.Context, logql string, start, end time.Time, step int) Series {
-	u, _ := url.Parse(lokiBaseURL + "/loki/api/v1/query_range")
+	u, _ := url.Parse(h.opts.LokiURL + "/loki/api/v1/query_range")
 	q := u.Query()
 	q.Set("query", logql)
 	q.Set("start", strconv.FormatInt(start.UnixNano(), 10))
@@ -560,30 +619,29 @@ func (h *Handler) queryLokiMetricRange(ctx context.Context, logql string, start,
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return emptySeries("error-logs", start, end, step, 0)
+		return emptySeries("loki-error-logs", start, end, step, 0)
 	}
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
-		return emptySeries("error-logs", start, end, step, 0)
+		return emptySeries("loki-error-logs", start, end, step, 0)
 	}
 	defer resp.Body.Close()
 
 	var parsed struct {
-		Status string `json:"status"`
-		Data   struct {
+		Data struct {
 			Result []struct {
 				Values [][]any `json:"values"`
 			} `json:"result"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil || len(parsed.Data.Result) == 0 {
-		return emptySeries("error-logs", start, end, step, 0)
+		return emptySeries("loki-error-logs", start, end, step, 0)
 	}
-	return buildSeries("error-logs", parsed.Data.Result[0].Values)
+	return buildSeries("loki-error-logs", parsed.Data.Result[0].Values)
 }
 
 func (h *Handler) queryLokiLogs(ctx context.Context, logql string, start, end time.Time, limit int) []LogEntry {
-	u, _ := url.Parse(lokiBaseURL + "/loki/api/v1/query_range")
+	u, _ := url.Parse(h.opts.LokiURL + "/loki/api/v1/query_range")
 	q := u.Query()
 	q.Set("query", logql)
 	q.Set("start", strconv.FormatInt(start.UnixNano(), 10))
@@ -623,13 +681,11 @@ func (h *Handler) queryLokiLogs(ctx context.Context, logql string, start, end ti
 				continue
 			}
 			ns, _ := strconv.ParseInt(v[0], 10, 64)
-			line := v[1]
-			lvl := detectLogLevel(line)
 			entries = append(entries, LogEntry{
 				Ts:    ns / 1_000_000,
 				Job:   job,
-				Level: lvl,
-				Line:  line,
+				Level: detectLogLevel(v[1]),
+				Line:  v[1],
 				Env:   env,
 			})
 		}
@@ -654,16 +710,15 @@ func detectLogLevel(line string) string {
 }
 
 type apolloReleaseDTO struct {
-	ID                     int64  `json:"id"`
-	ReleaseKey             string `json:"releaseKey"`
-	Name                   string `json:"name"`
-	AppID                  string `json:"appId"`
-	ClusterName            string `json:"clusterName"`
-	NamespaceName          string `json:"namespaceName"`
-	Comment                string `json:"comment"`
-	Configurations         string `json:"configurations"`
-	DataChangeCreatedBy    string `json:"dataChangeCreatedBy"`
-	DataChangeCreatedTime  string `json:"dataChangeCreatedTime"`
+	ID                    int64  `json:"id"`
+	ReleaseKey            string `json:"releaseKey"`
+	Name                  string `json:"name"`
+	ClusterName           string `json:"clusterName"`
+	NamespaceName         string `json:"namespaceName"`
+	Comment               string `json:"comment"`
+	Configurations        string `json:"configurations"`
+	DataChangeCreatedBy   string `json:"dataChangeCreatedBy"`
+	DataChangeCreatedTime string `json:"dataChangeCreatedTime"`
 }
 
 func maskSecretValue(k, v string) string {
@@ -681,7 +736,7 @@ func maskSecretValue(k, v string) string {
 }
 
 func (h *Handler) fetchApolloReleases(ctx context.Context, cluster, ns string, size int) []apolloReleaseDTO {
-	endpoint := fmt.Sprintf("%s/apps/bytebid/clusters/%s/namespaces/%s/releases/all?page=0&size=%d", apolloAdminURL, cluster, ns, size)
+	endpoint := fmt.Sprintf("%s/apps/bytebid/clusters/%s/namespaces/%s/releases/all?page=0&size=%d", h.opts.ApolloAdminURL, cluster, ns, size)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil
@@ -702,7 +757,7 @@ func (h *Handler) fetchApolloReleases(ctx context.Context, cluster, ns string, s
 }
 
 func (h *Handler) fetchApolloConfigRaw(ctx context.Context, cluster, ns string) (map[string]string, string, error) {
-	endpoint := fmt.Sprintf("%s/configs/bytebid/%s/%s", apolloConfigURL, cluster, ns)
+	endpoint := fmt.Sprintf("%s/configs/bytebid/%s/%s", h.opts.ApolloConfigURL, cluster, ns)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, "", err
@@ -768,10 +823,9 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	latMatcher := buildMatcher(job, methodFilter, "")
 
 	quantile := "0.99"
-	switch latencyMode {
-	case "p50":
+	if latencyMode == "p50" {
 		quantile = "0.50"
-	case "p95":
+	} else if latencyMode == "p95" {
 		quantile = "0.95"
 	}
 
@@ -781,16 +835,19 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	failByPathExpr := fmt.Sprintf(`topk(5, sum by (path, status) (rate(bytebid_http_requests_total{job="%s",status=~"4..|5.."}[%s])))`, job, rateWin)
 	topRoutesExpr := fmt.Sprintf(`topk(5, sum by (path) (rate(bytebid_http_requests_total{job="%s"}[%s])))`, job, rateWin)
 
-	var cpuExpr string
+	var appCpuExpr, obsCpuExpr string
 	switch cpuMode {
 	case "max":
-		cpuExpr = fmt.Sprintf(`100 * (1 - min(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, appNodeInstance, rateWin)
+		appCpuExpr = fmt.Sprintf(`100 * (1 - min(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, appNodeInstance, rateWin)
+		obsCpuExpr = fmt.Sprintf(`100 * (1 - min(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, obsNodeInstance, rateWin)
 	case "process":
-		cpuExpr = fmt.Sprintf(`100 * rate(process_cpu_seconds_total{job="%s"}[%s])`, job, rateWin)
+		appCpuExpr = fmt.Sprintf(`100 * rate(process_cpu_seconds_total{job="%s"}[%s])`, job, rateWin)
 	default:
-		cpuExpr = fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, appNodeInstance, rateWin)
+		appCpuExpr = fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, appNodeInstance, rateWin)
+		obsCpuExpr = fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, obsNodeInstance, rateWin)
 	}
-	memExpr := fmt.Sprintf(`100 * (1 - (node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"}))`, appNodeInstance, appNodeInstance)
+	appMemExpr := fmt.Sprintf(`100 * (1 - (node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"}))`, appNodeInstance, appNodeInstance)
+	obsMemExpr := fmt.Sprintf(`100 * (1 - (node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"}))`, obsNodeInstance, obsNodeInstance)
 	restartExpr := fmt.Sprintf(`changes(process_start_time_seconds{job="%s"}[%s]) + (sum(rate(bytebid_http_requests_total{job="%s",status=~"5.."}[%s])) or vector(0))`, job, rateWin, job, rateWin)
 
 	var (
@@ -803,8 +860,10 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		latCmp         []Series
 		failSeries     []Series
 		topRouteSeries []Series
-		cpuSeries      []Series
-		memSeries      []Series
+		appCpuSeries   []Series
+		obsCpuSeries   []Series
+		appMemSeries   []Series
+		obsMemSeries   []Series
 		restartSeries  []Series
 		errLogSeries   Series
 		alerts         []AlertItem
@@ -817,21 +876,18 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		procStartSec   float64
 	)
 
-	run := func(fn func()) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			fn()
-		}()
-	}
-
+	run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
 	run(func() { availSeries, _ = h.queryPromRange(ctx, availExpr, start, end, step) })
 	run(func() { qpsSeries, _ = h.queryPromRange(ctx, qpsExpr, start, end, step) })
 	run(func() { latSeries, _ = h.queryPromRange(ctx, latExpr, start, end, step) })
 	run(func() { failSeries, _ = h.queryPromRange(ctx, failByPathExpr, start, end, step) })
 	run(func() { topRouteSeries, _ = h.queryPromRange(ctx, topRoutesExpr, start, end, step) })
-	run(func() { cpuSeries, _ = h.queryPromRange(ctx, cpuExpr, start, end, step) })
-	run(func() { memSeries, _ = h.queryPromRange(ctx, memExpr, start, end, step) })
+	run(func() { appCpuSeries, _ = h.queryPromRange(ctx, appCpuExpr, start, end, step) })
+	if obsCpuExpr != "" {
+		run(func() { obsCpuSeries, _ = h.queryPromRange(ctx, obsCpuExpr, start, end, step) })
+	}
+	run(func() { appMemSeries, _ = h.queryPromRange(ctx, appMemExpr, start, end, step) })
+	run(func() { obsMemSeries, _ = h.queryPromRange(ctx, obsMemExpr, start, end, step) })
 	run(func() { restartSeries, _ = h.queryPromRange(ctx, restartExpr, start, end, step) })
 
 	if offset != "" {
@@ -854,9 +910,7 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		apolloReleases = append(r1, r2...)
 		sort.Slice(apolloReleases, func(i, j int) bool { return apolloReleases[i].ID > apolloReleases[j].ID })
 	})
-	run(func() {
-		methods = h.queryPromLabelValues(ctx, "path", fmt.Sprintf(`bytebid_http_requests_total{job="%s"}`, job))
-	})
+	run(func() { methods = h.queryPromLabelValues(ctx, "path", fmt.Sprintf(`bytebid_http_requests_total{job="%s"}`, job)) })
 	run(func() { targetsUp = h.queryPromScalar(ctx, `sum(up)`) })
 	run(func() { targetsTotal = h.queryPromScalar(ctx, `count(up)`) })
 	run(func() {
@@ -865,47 +919,35 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	})
 	run(func() { streamPending = h.queryPromScalar(ctx, fmt.Sprintf(`bytebid_bid_stream_pending{job="%s"}`, job)) })
 	run(func() { procStartSec = h.queryPromScalar(ctx, fmt.Sprintf(`process_start_time_seconds{job="%s"}`, job)) })
-
 	wg.Wait()
 
-	// Normalize primary series
 	availPrimary := firstOrDefault(availSeries, "sli-availability-success_rate", start, end, step, 100)
-	availPrimary.Name = "sli-availability-success_rate"
-	availPrimary.Color = "#1664FF"
+	availPrimary.Name, availPrimary.Color = "sli-availability-success_rate", "#1664FF"
 	availList := []Series{availPrimary}
 	if len(availCmp) > 0 {
 		s := availCmp[0]
-		s.Name = cmpName
-		s.Color = "#94A3B8"
-		s.Dashed = true
+		s.Name, s.Color, s.Dashed = cmpName, "#94A3B8", true
 		availList = append(availList, s)
 	}
 
 	qpsPrimary := firstOrDefault(qpsSeries, "sli-traffic-throughput", start, end, step, 0)
-	qpsPrimary.Name = "sli-traffic-throughput"
-	qpsPrimary.Color = "#1664FF"
+	qpsPrimary.Name, qpsPrimary.Color = "sli-traffic-throughput", "#1664FF"
 	qpsList := []Series{qpsPrimary}
 	if len(qpsCmp) > 0 {
 		s := qpsCmp[0]
-		s.Name = cmpName
-		s.Color = "#94A3B8"
-		s.Dashed = true
+		s.Name, s.Color, s.Dashed = cmpName, "#94A3B8", true
 		qpsList = append(qpsList, s)
 	}
 
 	latPrimary := firstOrDefault(latSeries, "sli-latency-"+latencyMode, start, end, step, 0)
-	latPrimary.Name = "sli-latency-" + latencyMode
-	latPrimary.Color = "#1664FF"
+	latPrimary.Name, latPrimary.Color = "sli-latency-"+latencyMode, "#1664FF"
 	latList := []Series{latPrimary}
 	if len(latCmp) > 0 {
 		s := latCmp[0]
-		s.Name = cmpName
-		s.Color = "#94A3B8"
-		s.Dashed = true
+		s.Name, s.Color, s.Dashed = cmpName, "#94A3B8", true
 		latList = append(latList, s)
 	}
 
-	// Failure / Error breakdown (if zero failures, also include top routes with clear labeling so chart is informative)
 	palette := []string{"#1664FF", "#F97316", "#10B981", "#8B5CF6", "#EF4444"}
 	errBreakdownMode := "errors"
 	var breakdownSeries []Series
@@ -928,22 +970,28 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		breakdownSeries[i].Color = palette[i%len(palette)]
 	}
 
-	cpuPrimary := firstOrDefault(cpuSeries, "node-cpu-"+cpuMode, start, end, step, 0)
-	cpuPrimary.Name = "node-cpu-" + cpuMode
-	cpuPrimary.Color = "#1664FF"
-	memPrimary := firstOrDefault(memSeries, "node-memory-used", start, end, step, 0)
-	memPrimary.Name = "node-memory-used"
-	memPrimary.Color = "#1664FF"
-	restartPrimary := firstOrDefault(restartSeries, "panic-or-restart", start, end, step, 0)
-	restartPrimary.Name = "panic-or-restart"
-	restartPrimary.Color = "#1664FF"
-	errLogSeries.Name = "loki-error-logs"
-	errLogSeries.Color = "#1664FF"
+	// Dual-node CPU & Memory series in bottom compact charts
+	appCpu := firstOrDefault(appCpuSeries, "1号·业务机", start, end, step, 0)
+	appCpu.Name, appCpu.Color = ifElse(cpuMode == "process", "go-process-cpu", "1号·业务机"), "#1664FF"
+	cpuList := []Series{appCpu}
+	if obsCpuExpr != "" {
+		obsCpu := firstOrDefault(obsCpuSeries, "2号·观测机", start, end, step, 0)
+		obsCpu.Name, obsCpu.Color = "2号·观测机", "#10B981"
+		cpuList = append(cpuList, obsCpu)
+	}
 
-	// Build real operational events (Apollo TCC releases + process restart + firing alerts)
+	appMem := firstOrDefault(appMemSeries, "1号·业务机", start, end, step, 0)
+	appMem.Name, appMem.Color = "1号·业务机", "#1664FF"
+	obsMem := firstOrDefault(obsMemSeries, "2号·观测机", start, end, step, 0)
+	obsMem.Name, obsMem.Color = "2号·观测机", "#10B981"
+	memList := []Series{appMem, obsMem}
+
+	restartPrimary := firstOrDefault(restartSeries, "panic-or-restart", start, end, step, 0)
+	restartPrimary.Name, restartPrimary.Color = "panic-or-restart", "#1664FF"
+	errLogSeries.Name, errLogSeries.Color = "loki-error-logs", "#1664FF"
+
 	events := make([]OpsEvent, 0, len(apolloReleases)+len(alerts)+2)
 	for _, rel := range apolloReleases {
-		ts := parseApolloTimeMs(rel.DataChangeCreatedTime)
 		desc := rel.Comment
 		if desc == "" {
 			desc = fmt.Sprintf("命名空间 %s 发布新版本", rel.NamespaceName)
@@ -956,7 +1004,7 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 			Desc:     desc,
 			Cluster:  rel.ClusterName,
 			Operator: rel.DataChangeCreatedBy,
-			Ts:       ts,
+			Ts:       parseApolloTimeMs(rel.DataChangeCreatedTime),
 		})
 	}
 	restartCount := 0
@@ -990,10 +1038,8 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	}
 	sort.Slice(events, func(i, j int) bool { return events[i].Ts > events[j].Ts })
 
-	// Rule-based AI Inspection Engine (real anomaly detection on actual time series)
-	anomalies, qpsHighlights := detectAnomalies(availPrimary, qpsPrimary, latPrimary, cpuPrimary, memPrimary, errLogSeries, streamPending, targetsUp, targetsTotal)
+	anomalies, qpsHighlights := detectAnomalies(availPrimary, qpsPrimary, latPrimary, appCpu, appMem, errLogSeries, streamPending, targetsUp, targetsTotal)
 
-	// Compute SLIs
 	sloAvail := 99.9
 	sliItems := []SLIItem{
 		{
@@ -1011,18 +1057,18 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 			Detail:  fmt.Sprintf("峰值 %.1f ms · 均值 %.1f ms", latPrimary.Max, latPrimary.Avg),
 		},
 		{
-			Name:    "采集目标健康度",
+			Name:    "双机采集目标健康度",
 			Target:  "100% UP",
 			Current: fmt.Sprintf("%.0f / %.0f UP", targetsUp, targetsTotal),
 			Status:  ifElse(targetsTotal > 0 && targetsUp < targetsTotal, "alerting", "ok"),
-			Detail:  "Prometheus + Exporters + Loki 全链路",
+			Detail:  "覆盖 1 号业务机 + 2 号观测机全量组件",
 		},
 		{
 			Name:    "竞价写链路 (Redis Stream)",
 			Target:  "积压 < 50",
 			Current: fmt.Sprintf("%.0f 条", streamPending),
 			Status:  ifElse(streamPending >= 50, "alerting", "ok"),
-			Detail:  fmt.Sprintf("近1h 出价接受率 %.1f%%", bidAcceptRate),
+			Detail:  fmt.Sprintf("近 1h 出价接受率 %.1f%%", bidAcceptRate),
 		},
 	}
 
@@ -1038,14 +1084,14 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(consts.StatusOK, map[string]any{
 		"meta": map[string]any{
-			"env":          env,
-			"job":          job,
-			"fromMs":       start.UnixMilli(),
-			"toMs":         end.UnixMilli(),
-			"stepSec":      step,
-			"methods":      methods,
-			"targetsUp":    int(targetsUp),
-			"targetsTotal": int(targetsTotal),
+			"env":           env,
+			"job":           job,
+			"fromMs":        start.UnixMilli(),
+			"toMs":          end.UnixMilli(),
+			"stepSec":       step,
+			"methods":       methods,
+			"targetsUp":     int(targetsUp),
+			"targetsTotal":  int(targetsTotal),
 			"breakdownMode": errBreakdownMode,
 		},
 		"alerts": map[string]any{
@@ -1067,29 +1113,15 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		},
 		"anomalies": anomalies,
 		"golden": map[string]any{
-			"availability": ChartData{
-				Unit:    "%",
-				SloLine: &sloAvail,
-				Series:  availList,
-			},
-			"qps": ChartData{
-				Unit:       "req/s",
-				Highlights: qpsHighlights,
-				Series:     qpsList,
-			},
-			"latency": ChartData{
-				Unit:   "ms",
-				Series: latList,
-			},
-			"downstreamErrors": ChartData{
-				Unit:   "req/s",
-				Series: breakdownSeries,
-			},
+			"availability":     ChartData{Unit: "%", SloLine: &sloAvail, Series: availList},
+			"qps":              ChartData{Unit: "req/s", Highlights: qpsHighlights, Series: qpsList},
+			"latency":          ChartData{Unit: "ms", Series: latList},
+			"downstreamErrors": ChartData{Unit: "req/s", Series: breakdownSeries},
 		},
 		"system": map[string]any{
 			"errorLogs":    ChartData{Unit: "c/m", Series: []Series{errLogSeries}},
-			"cpu":          ChartData{Unit: "%", Series: []Series{cpuPrimary}},
-			"memory":       ChartData{Unit: "%", Series: []Series{memPrimary}},
+			"cpu":          ChartData{Unit: "%", Series: cpuList},
+			"memory":       ChartData{Unit: "%", Series: memList},
 			"panicRestart": ChartData{Unit: "次", Series: []Series{restartPrimary}},
 		},
 	})
@@ -1100,55 +1132,27 @@ func detectAnomalies(avail, qps, lat, cpu, mem, errLogs Series, streamPending, t
 	highlights := make([]HighlightArea, 0)
 	nowMs := time.Now().UnixMilli()
 
-	// 1. Targets down
 	if targetsTotal > 0 && targetsUp < targetsTotal {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "target-down",
-			Severity:  "critical",
-			Category:  "可用性异常",
-			Title:     "监控采集目标离线",
-			Summary:   fmt.Sprintf("当前仅 %.0f / %.0f 个监控目标在线，请检查对应服务状态", targetsUp, targetsTotal),
-			Metric:    "up",
-			Value:     targetsUp,
-			Threshold: targetsTotal,
-			StartMs:   nowMs - 5*60*1000,
-			EndMs:     nowMs,
+			ID: "target-down", Severity: "critical", Category: "可用性异常",
+			Title: "监控采集目标离线", Summary: fmt.Sprintf("当前仅 %.0f / %.0f 个监控目标在线", targetsUp, targetsTotal),
+			Metric: "up", Value: targetsUp, Threshold: targetsTotal, StartMs: nowMs - 300_000, EndMs: nowMs,
 		})
 	}
-
-	// 2. Availability drop below 99.9%
 	if avail.Min < 99.9 && avail.Min > 0 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "avail-drop",
-			Severity:  "critical",
-			Category:  "可用性异常",
-			Title:     "服务可用性跌破 99.9% SLO",
-			Summary:   fmt.Sprintf("观测窗口内可用性最低跌至 %.2f%%（目标 ≥ 99.90%%）", avail.Min),
-			Metric:    "availability",
-			Value:     avail.Min,
-			Threshold: 99.9,
-			StartMs:   nowMs - 10*60*1000,
-			EndMs:     nowMs,
+			ID: "avail-drop", Severity: "critical", Category: "可用性异常",
+			Title: "服务可用性跌破 99.9% SLO", Summary: fmt.Sprintf("窗口最低 %.2f%%（目标 ≥ 99.90%%）", avail.Min),
+			Metric: "availability", Value: avail.Min, Threshold: 99.9, StartMs: nowMs - 600_000, EndMs: nowMs,
 		})
 	}
-
-	// 3. Latency spike > 200ms
 	if lat.Max > 200 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "latency-spike",
-			Severity:  "warning",
-			Category:  "延迟异常",
-			Title:     "接口尾延迟显著升高",
-			Summary:   fmt.Sprintf("延迟峰值达到 %.1f ms（均值 %.1f ms，阈值 200 ms）", lat.Max, lat.Avg),
-			Metric:    "latency_ms",
-			Value:     lat.Max,
-			Threshold: 200,
-			StartMs:   nowMs - 10*60*1000,
-			EndMs:     nowMs,
+			ID: "latency-spike", Severity: "warning", Category: "延迟异常",
+			Title: "接口尾延迟显著升高", Summary: fmt.Sprintf("峰值 %.1f ms（均值 %.1f ms，阈值 200 ms）", lat.Max, lat.Avg),
+			Metric: "latency_ms", Value: lat.Max, Threshold: 200, StartMs: nowMs - 600_000, EndMs: nowMs,
 		})
 	}
-
-	// 4. QPS burst or drop detection (for visual highlight band like Argos)
 	if qps.Max > 2 && qps.Avg > 0 && qps.Max > qps.Avg*2.2 {
 		var spikeStart, spikeEnd int64
 		for _, pt := range qps.Points {
@@ -1161,88 +1165,44 @@ func detectAnomalies(avail, qps, lat, cpu, mem, errLogs Series, streamPending, t
 		}
 		if spikeStart > 0 && spikeEnd >= spikeStart {
 			if spikeEnd == spikeStart {
-				spikeEnd += 60 * 1000
+				spikeEnd += 60_000
 			}
-			highlights = append(highlights, HighlightArea{
-				StartMs: spikeStart,
-				EndMs:   spikeEnd,
-				Label:   "流量波动区间",
-			})
+			highlights = append(highlights, HighlightArea{StartMs: spikeStart, EndMs: spikeEnd, Label: "流量波动区间"})
 			anomalies = append(anomalies, AnomalyItem{
-				ID:        "qps-fluctuation",
-				Severity:  "warning",
-				Category:  "流量异常",
-				Title:     "检测到服务 QPS 剧烈波动",
-				Summary:   fmt.Sprintf("窗口内 QPS 峰值 %.2f req/s，达到均值（%.2f req/s）的 %.1f 倍", qps.Max, qps.Avg, qps.Max/math.Max(qps.Avg, 0.01)),
-				Metric:    "qps",
-				Value:     qps.Max,
-				Threshold: round2(qps.Avg * 2.2),
-				StartMs:   spikeStart,
-				EndMs:     spikeEnd,
+				ID: "qps-fluctuation", Severity: "warning", Category: "流量异常",
+				Title: "检测到服务 QPS 剧烈波动", Summary: fmt.Sprintf("峰值 %.2f req/s（均值 %.2f req/s）", qps.Max, qps.Avg),
+				Metric: "qps", Value: qps.Max, Threshold: round2(qps.Avg * 2.2), StartMs: spikeStart, EndMs: spikeEnd,
 			})
 		}
 	}
-
-	// 5. Resource pressure
 	if cpu.Current > 75 || cpu.Max > 85 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "cpu-high",
-			Severity:  "warning",
-			Category:  "资源异常",
-			Title:     "业务节点 CPU 使用率偏高",
-			Summary:   fmt.Sprintf("当前 CPU %.1f%%，窗口峰值 %.1f%%（警戒线 75%%）", cpu.Current, cpu.Max),
-			Metric:    "cpu_pct",
-			Value:     cpu.Max,
-			Threshold: 75,
-			StartMs:   nowMs - 10*60*1000,
-			EndMs:     nowMs,
+			ID: "cpu-high", Severity: "warning", Category: "资源异常",
+			Title: "业务节点 CPU 使用率偏高", Summary: fmt.Sprintf("当前 %.1f%%，峰值 %.1f%%", cpu.Current, cpu.Max),
+			Metric: "cpu_pct", Value: cpu.Max, Threshold: 75, StartMs: nowMs - 600_000, EndMs: nowMs,
 		})
 	}
 	if mem.Current > 82 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "mem-high",
-			Severity:  "warning",
-			Category:  "资源异常",
-			Title:     "业务节点内存使用率偏高",
-			Summary:   fmt.Sprintf("当前内存使用率 %.1f%%（警戒线 82%%）", mem.Current),
-			Metric:    "mem_pct",
-			Value:     mem.Current,
-			Threshold: 82,
-			StartMs:   nowMs - 10*60*1000,
-			EndMs:     nowMs,
+			ID: "mem-high", Severity: "warning", Category: "资源异常",
+			Title: "业务节点内存使用率偏高", Summary: fmt.Sprintf("当前 %.1f%%（警戒线 82%%）", mem.Current),
+			Metric: "mem_pct", Value: mem.Current, Threshold: 82, StartMs: nowMs - 600_000, EndMs: nowMs,
 		})
 	}
-
-	// 6. Error logs or Stream lag
 	if errLogs.Max >= 10 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "err-log-spike",
-			Severity:  "warning",
-			Category:  "日志异常",
-			Title:     "错误日志量上升",
-			Summary:   fmt.Sprintf("Loki 统计窗口内单周期错误日志峰值 %.0f 条", errLogs.Max),
-			Metric:    "error_logs",
-			Value:     errLogs.Max,
-			Threshold: 10,
-			StartMs:   nowMs - 10*60*1000,
-			EndMs:     nowMs,
+			ID: "err-log-spike", Severity: "warning", Category: "日志异常",
+			Title: "错误日志量上升", Summary: fmt.Sprintf("窗口内单周期峰值 %.0f 条", errLogs.Max),
+			Metric: "error_logs", Value: errLogs.Max, Threshold: 10, StartMs: nowMs - 600_000, EndMs: nowMs,
 		})
 	}
 	if streamPending >= 50 {
 		anomalies = append(anomalies, AnomalyItem{
-			ID:        "stream-lag",
-			Severity:  "warning",
-			Category:  "中间件异常",
-			Title:     "Redis 竞价落库队列存在积压",
-			Summary:   fmt.Sprintf("当前 bid_stream 待消费消息 %.0f 条", streamPending),
-			Metric:    "stream_pending",
-			Value:     streamPending,
-			Threshold: 50,
-			StartMs:   nowMs - 5*60*1000,
-			EndMs:     nowMs,
+			ID: "stream-lag", Severity: "warning", Category: "中间件异常",
+			Title: "Redis 竞价落库队列存在积压", Summary: fmt.Sprintf("当前待消费 %.0f 条", streamPending),
+			Metric: "stream_pending", Value: streamPending, Threshold: 50, StartMs: nowMs - 300_000, EndMs: nowMs,
 		})
 	}
-
 	return anomalies, highlights
 }
 
@@ -1250,13 +1210,10 @@ func detectAnomalies(avail, qps, lat, cpu, mem, errLogs Series, streamPending, t
 
 func (h *Handler) handleEndpoints(ctx context.Context, c *app.RequestContext) {
 	env, job := h.resolveEnvAndJob(c)
-	rangeStr := string(c.Query("range"))
-	win := "5m"
-	switch rangeStr {
+	win := "1h"
+	switch string(c.Query("range")) {
 	case "15m":
 		win = "15m"
-	case "1h":
-		win = "1h"
 	case "6h":
 		win = "6h"
 	case "24h":
@@ -1272,11 +1229,7 @@ func (h *Handler) handleEndpoints(ctx context.Context, c *app.RequestContext) {
 		p95Res  []struct{ Metric map[string]string; Val float64 }
 		p99Res  []struct{ Metric map[string]string; Val float64 }
 	)
-
-	run := func(fn func()) {
-		wg.Add(1)
-		go func() { defer wg.Done(); fn() }()
-	}
+	run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
 	run(func() { qpsRes, _ = h.queryPromInstant(ctx, fmt.Sprintf(`sum by (method, path) (rate(bytebid_http_requests_total{job="%s"}[%s]))`, job, win)) })
 	run(func() { err4Res, _ = h.queryPromInstant(ctx, fmt.Sprintf(`sum by (method, path) (rate(bytebid_http_requests_total{job="%s",status=~"4.."}[%s]))`, job, win)) })
 	run(func() { err5Res, _ = h.queryPromInstant(ctx, fmt.Sprintf(`sum by (method, path) (rate(bytebid_http_requests_total{job="%s",status=~"5.."}[%s]))`, job, win)) })
@@ -1295,43 +1248,22 @@ func (h *Handler) handleEndpoints(ctx context.Context, c *app.RequestContext) {
 		rows[k] = r
 		return r
 	}
-
-	for _, it := range qpsRes {
-		getRow(it.Metric).QPS = round3(it.Val)
-	}
-	for _, it := range err4Res {
-		getRow(it.Metric).Err4xxQPS = round3(it.Val)
-	}
-	for _, it := range err5Res {
-		getRow(it.Metric).Err5xxQPS = round3(it.Val)
-	}
-	for _, it := range p50Res {
-		getRow(it.Metric).P50Ms = round2(it.Val)
-	}
-	for _, it := range p95Res {
-		getRow(it.Metric).P95Ms = round2(it.Val)
-	}
-	for _, it := range p99Res {
-		getRow(it.Metric).P99Ms = round2(it.Val)
-	}
+	for _, it := range qpsRes { getRow(it.Metric).QPS = round3(it.Val) }
+	for _, it := range err4Res { getRow(it.Metric).Err4xxQPS = round3(it.Val) }
+	for _, it := range err5Res { getRow(it.Metric).Err5xxQPS = round3(it.Val) }
+	for _, it := range p50Res { getRow(it.Metric).P50Ms = round2(it.Val) }
+	for _, it := range p95Res { getRow(it.Metric).P95Ms = round2(it.Val) }
+	for _, it := range p99Res { getRow(it.Metric).P99Ms = round2(it.Val) }
 
 	list := make([]EndpointRow, 0, len(rows))
 	for _, r := range rows {
 		if r.QPS > 0 {
-			r.Availability = round2(100 * (1 - r.Err5xxQPS/r.QPS))
-			if r.Availability < 0 {
-				r.Availability = 0
-			}
+			r.Availability = math.Max(0, round2(100*(1-r.Err5xxQPS/r.QPS)))
 		}
 		list = append(list, *r)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].QPS > list[j].QPS })
-
-	c.JSON(consts.StatusOK, map[string]any{
-		"env":   env,
-		"job":   job,
-		"items": list,
-	})
+	c.JSON(consts.StatusOK, map[string]any{"env": env, "job": job, "items": list})
 }
 
 // ---------- Endpoint 3: GET /api/v1/ops/storage ----------
@@ -1352,7 +1284,6 @@ func (h *Handler) handleStorage(ctx context.Context, c *app.RequestContext) {
 		slowQueries  float64
 		redisClients float64
 	)
-
 	run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
 	run(func() { mysqlQps, _ = h.queryPromRange(ctx, fmt.Sprintf(`rate(mysql_global_status_queries[%s])`, rateWin), start, end, step) })
 	run(func() { mysqlConns, _ = h.queryPromRange(ctx, `mysql_global_status_threads_connected`, start, end, step) })
@@ -1364,24 +1295,19 @@ func (h *Handler) handleStorage(ctx context.Context, c *app.RequestContext) {
 	run(func() { redisClients = h.queryPromScalar(ctx, `redis_connected_clients`) })
 	wg.Wait()
 
-	mq := firstOrDefault(mysqlQps, "mysql-qps", start, end, step, 0); mq.Color = "#1664FF"
-	mc := firstOrDefault(mysqlConns, "mysql-threads-connected", start, end, step, 0); mc.Color = "#10B981"
-	ro := firstOrDefault(redisOps, "redis-ops", start, end, step, 0); ro.Color = "#1664FF"
-	rm := firstOrDefault(redisMem, "redis-memory-mb", start, end, step, 0); rm.Color = "#F97316"
-	lp := firstOrDefault(luaP99, "bid-lua-p99-ms", start, end, step, 0); lp.Color = "#8B5CF6"
-	sl := firstOrDefault(streamLag, "bid-stream-pending", start, end, step, 0); sl.Color = "#EF4444"
+	mq := firstOrDefault(mysqlQps, "mysql-qps", start, end, step, 0); mq.Name, mq.Color = "mysql-qps", "#1664FF"
+	mc := firstOrDefault(mysqlConns, "mysql-threads", start, end, step, 0); mc.Name, mc.Color = "mysql-threads", "#10B981"
+	ro := firstOrDefault(redisOps, "redis-ops", start, end, step, 0); ro.Name, ro.Color = "redis-ops", "#1664FF"
+	rm := firstOrDefault(redisMem, "redis-memory-mb", start, end, step, 0); rm.Name, rm.Color = "redis-memory-mb", "#F97316"
+	lp := firstOrDefault(luaP99, "bid-lua-p99-ms", start, end, step, 0); lp.Name, lp.Color = "bid-lua-p99-ms", "#8B5CF6"
+	sl := firstOrDefault(streamLag, "bid-stream-pending", start, end, step, 0); sl.Name, sl.Color = "bid-stream-pending", "#EF4444"
 
 	c.JSON(consts.StatusOK, map[string]any{
 		"env": env,
 		"summary": map[string]any{
-			"mysqlQps":      mq.Current,
-			"mysqlConns":    mc.Current,
-			"slowQueries":   slowQueries,
-			"redisOps":      ro.Current,
-			"redisMemMb":    rm.Current,
-			"redisClients":  redisClients,
-			"luaP99Ms":      lp.Current,
-			"streamPending": sl.Current,
+			"mysqlQps": mq.Current, "mysqlConns": mc.Current, "slowQueries": slowQueries,
+			"redisOps": ro.Current, "redisMemMb": rm.Current, "redisClients": redisClients,
+			"luaP99Ms": lp.Current, "streamPending": sl.Current,
 		},
 		"charts": map[string]any{
 			"mysqlQps":   ChartData{Unit: "qps", Series: []Series{mq}},
@@ -1420,29 +1346,22 @@ func (h *Handler) handleRuntime(ctx context.Context, c *app.RequestContext) {
 	run(func() { startSec = h.queryPromScalar(ctx, fmt.Sprintf(`process_start_time_seconds{job="%s"}`, job)) })
 	wg.Wait()
 
-	g := firstOrDefault(goroutines, "go-goroutines", start, end, step, 0); g.Color = "#1664FF"
-	hp := firstOrDefault(heapMb, "go-heap-alloc-mb", start, end, step, 0); hp.Color = "#8B5CF6"
-	gc := firstOrDefault(gcMs, "go-gc-p75-ms", start, end, step, 0); gc.Color = "#F97316"
-	ws := firstOrDefault(wsConns, "ws-active-conns", start, end, step, 0); ws.Color = "#10B981"
-	fd := firstOrDefault(openFds, "open-fds", start, end, step, 0); fd.Color = "#0EA5E9"
-	pm := firstOrDefault(procMemMb, "process-rss-mb", start, end, step, 0); pm.Color = "#1664FF"
+	g := firstOrDefault(goroutines, "go-goroutines", start, end, step, 0); g.Name, g.Color = "go-goroutines", "#1664FF"
+	hp := firstOrDefault(heapMb, "go-heap-alloc-mb", start, end, step, 0); hp.Name, hp.Color = "go-heap-alloc-mb", "#8B5CF6"
+	gc := firstOrDefault(gcMs, "go-gc-p75-ms", start, end, step, 0); gc.Name, gc.Color = "go-gc-p75-ms", "#F97316"
+	ws := firstOrDefault(wsConns, "ws-active-conns", start, end, step, 0); ws.Name, ws.Color = "ws-active-conns", "#10B981"
+	fd := firstOrDefault(openFds, "open-fds", start, end, step, 0); fd.Name, fd.Color = "open-fds", "#0EA5E9"
+	pm := firstOrDefault(procMemMb, "process-rss-mb", start, end, step, 0); pm.Name, pm.Color = "process-rss-mb", "#1664FF"
 
 	uptimeSec := int64(0)
 	if startSec > 0 {
 		uptimeSec = time.Now().Unix() - int64(startSec)
 	}
-
 	c.JSON(consts.StatusOK, map[string]any{
-		"env": env,
-		"job": job,
+		"env": env, "job": job,
 		"summary": map[string]any{
-			"goroutines": g.Current,
-			"heapMb":     hp.Current,
-			"rssMb":      pm.Current,
-			"gcMs":       gc.Current,
-			"wsConns":    ws.Current,
-			"openFds":    fd.Current,
-			"uptimeSec":  uptimeSec,
+			"goroutines": g.Current, "heapMb": hp.Current, "rssMb": pm.Current,
+			"gcMs": gc.Current, "wsConns": ws.Current, "openFds": fd.Current, "uptimeSec": uptimeSec,
 		},
 		"charts": map[string]any{
 			"goroutines": ChartData{Unit: "个", Series: []Series{g}},
@@ -1455,11 +1374,106 @@ func (h *Handler) handleRuntime(ctx context.Context, c *app.RequestContext) {
 	})
 }
 
-// ---------- Endpoint 5: GET /api/v1/ops/config (Apollo) ----------
+// ---------- Endpoint 5: GET /api/v1/ops/nodes (Dual-Server Host Telemetry) ----------
+
+func (h *Handler) handleNodes(ctx context.Context, c *app.RequestContext) {
+	start, end, step := resolveWindow(string(c.Query("range")), string(c.Query("step")))
+	rateWin := fmt.Sprintf("%ds", maxInt(step*2, 60))
+
+	fetchNodeCard := func(inst, name, role, ip, spec string, comps []string) NodeSummary {
+		var wg sync.WaitGroup
+		var up, cpu, memTotal, memAvail, diskPct, load1, bootSec float64
+		run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
+		run(func() { up = h.queryPromScalar(ctx, fmt.Sprintf(`up{job="node",instance="%s"}`, inst)) })
+		run(func() { cpu = h.queryPromScalar(ctx, fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[2m])))`, inst)) })
+		run(func() { memTotal = h.queryPromScalar(ctx, fmt.Sprintf(`node_memory_MemTotal_bytes{instance="%s"}`, inst)) })
+		run(func() { memAvail = h.queryPromScalar(ctx, fmt.Sprintf(`node_memory_MemAvailable_bytes{instance="%s"}`, inst)) })
+		run(func() { diskPct = h.queryPromScalar(ctx, fmt.Sprintf(`100 * (1 - node_filesystem_avail_bytes{instance="%s",mountpoint="/"} / node_filesystem_size_bytes{instance="%s",mountpoint="/"})`, inst, inst)) })
+		run(func() { load1 = h.queryPromScalar(ctx, fmt.Sprintf(`node_load1{instance="%s"}`, inst)) })
+		run(func() { bootSec = h.queryPromScalar(ctx, fmt.Sprintf(`node_boot_time_seconds{instance="%s"}`, inst)) })
+		wg.Wait()
+
+		totalGb := round2(memTotal / (1024 * 1024 * 1024))
+		usedGb := round2((memTotal - memAvail) / (1024 * 1024 * 1024))
+		memPct := 0.0
+		if memTotal > 0 {
+			memPct = round2(100 * (1 - memAvail/memTotal))
+		}
+		uptime := int64(0)
+		if bootSec > 0 {
+			uptime = time.Now().Unix() - int64(bootSec)
+		}
+		return NodeSummary{
+			Instance: inst, Name: name, Role: role, IP: ip, Spec: spec,
+			Up: up >= 1, CpuPct: round2(cpu), MemUsedGb: usedGb, MemTotalGb: totalGb,
+			MemPct: memPct, DiskUsedPct: round2(diskPct), Load1: round2(load1),
+			UptimeSec: uptime, Components: comps,
+		}
+	}
+
+	var (
+		wg         sync.WaitGroup
+		appNode    NodeSummary
+		obsNode    NodeSummary
+		appCpu     []Series
+		obsCpu     []Series
+		appMem     []Series
+		obsMem     []Series
+		appLoad    []Series
+		obsLoad    []Series
+		appNetRx   []Series
+		appNetTx   []Series
+		obsNetRx   []Series
+		obsNetTx   []Series
+		targets    []TargetRow
+	)
+	run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
+	run(func() {
+		appNode = fetchNodeCard(appNodeInstance, "1 号机 · 业务与 AI 节点", "App + Data + AI", "118.145.147.65", "4C / 8G · Ubuntu 24.04", []string{"Nginx (CN/BOE)", "Go Hertz API", "MySQL 8.4", "Redis 8", "Apollo 2.4", "Alloy"})
+	})
+	run(func() {
+		obsNode = fetchNodeCard(obsNodeInstance, "2 号机 · 观测控制节点", "Observability Plane", "43.139.223.137", "4C / 4G · Ubuntu", []string{"Prometheus", "Alertmanager", "Loki", "Grafana", "bytebid-ops"})
+	})
+	run(func() { appCpu, _ = h.queryPromRange(ctx, fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, appNodeInstance, rateWin), start, end, step) })
+	run(func() { obsCpu, _ = h.queryPromRange(ctx, fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[%s])))`, obsNodeInstance, rateWin), start, end, step) })
+	run(func() { appMem, _ = h.queryPromRange(ctx, fmt.Sprintf(`100 * (1 - node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"})`, appNodeInstance, appNodeInstance), start, end, step) })
+	run(func() { obsMem, _ = h.queryPromRange(ctx, fmt.Sprintf(`100 * (1 - node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"})`, obsNodeInstance, obsNodeInstance), start, end, step) })
+	run(func() { appLoad, _ = h.queryPromRange(ctx, fmt.Sprintf(`node_load1{instance="%s"}`, appNodeInstance), start, end, step) })
+	run(func() { obsLoad, _ = h.queryPromRange(ctx, fmt.Sprintf(`node_load1{instance="%s"}`, obsNodeInstance), start, end, step) })
+	run(func() { appNetRx, _ = h.queryPromRange(ctx, fmt.Sprintf(`sum(rate(node_network_receive_bytes_total{instance="%s",device!~"lo|wg0"}[%s])) / 1024`, appNodeInstance, rateWin), start, end, step) })
+	run(func() { appNetTx, _ = h.queryPromRange(ctx, fmt.Sprintf(`sum(rate(node_network_transmit_bytes_total{instance="%s",device!~"lo|wg0"}[%s])) / 1024`, appNodeInstance, rateWin), start, end, step) })
+	run(func() { obsNetRx, _ = h.queryPromRange(ctx, fmt.Sprintf(`sum(rate(node_network_receive_bytes_total{instance="%s",device!~"lo|wg0"}[%s])) / 1024`, obsNodeInstance, rateWin), start, end, step) })
+	run(func() { obsNetTx, _ = h.queryPromRange(ctx, fmt.Sprintf(`sum(rate(node_network_transmit_bytes_total{instance="%s",device!~"lo|wg0"}[%s])) / 1024`, obsNodeInstance, rateWin), start, end, step) })
+	run(func() { targets = h.fetchPromTargets(ctx) })
+	wg.Wait()
+
+	sAppCpu := firstOrDefault(appCpu, "1号·业务机", start, end, step, 0); sAppCpu.Name, sAppCpu.Color = "1号·业务机 (118.145.147.65)", "#1664FF"
+	sObsCpu := firstOrDefault(obsCpu, "2号·观测机", start, end, step, 0); sObsCpu.Name, sObsCpu.Color = "2号·观测机 (43.139.223.137)", "#10B981"
+	sAppMem := firstOrDefault(appMem, "1号·业务机", start, end, step, 0); sAppMem.Name, sAppMem.Color = "1号·业务机 (118.145.147.65)", "#1664FF"
+	sObsMem := firstOrDefault(obsMem, "2号·观测机", start, end, step, 0); sObsMem.Name, sObsMem.Color = "2号·观测机 (43.139.223.137)", "#10B981"
+	sAppLoad := firstOrDefault(appLoad, "1号·业务机", start, end, step, 0); sAppLoad.Name, sAppLoad.Color = "1号·业务机 Load1", "#1664FF"
+	sObsLoad := firstOrDefault(obsLoad, "2号·观测机", start, end, step, 0); sObsLoad.Name, sObsLoad.Color = "2号·观测机 Load1", "#10B981"
+	sAppRx := firstOrDefault(appNetRx, "1号机·入", start, end, step, 0); sAppRx.Name, sAppRx.Color = "1号机·入", "#1664FF"
+	sAppTx := firstOrDefault(appNetTx, "1号机·出", start, end, step, 0); sAppTx.Name, sAppTx.Color, sAppTx.Dashed = "1号机·出", "#60A5FA", true
+	sObsRx := firstOrDefault(obsNetRx, "2号机·入", start, end, step, 0); sObsRx.Name, sObsRx.Color = "2号机·入", "#10B981"
+	sObsTx := firstOrDefault(obsNetTx, "2号机·出", start, end, step, 0); sObsTx.Name, sObsTx.Color, sObsTx.Dashed = "2号机·出", "#34D399", true
+
+	c.JSON(consts.StatusOK, map[string]any{
+		"nodes": []NodeSummary{appNode, obsNode},
+		"charts": map[string]any{
+			"cpu":     ChartData{Unit: "%", Series: []Series{sAppCpu, sObsCpu}},
+			"memory":  ChartData{Unit: "%", Series: []Series{sAppMem, sObsMem}},
+			"load1":   ChartData{Unit: "", Series: []Series{sAppLoad, sObsLoad}},
+			"network": ChartData{Unit: "KB/s", Series: []Series{sAppRx, sAppTx, sObsRx, sObsTx}},
+		},
+		"targets": targets,
+	})
+}
+
+// ---------- Endpoint 6: GET /api/v1/ops/config ----------
 
 func (h *Handler) handleConfig(ctx context.Context, c *app.RequestContext) {
 	env, _ := h.resolveEnvAndJob(c)
-
 	namespaces := []string{"ai.llm", "application"}
 	nsItems := make([]map[string]any, 0, len(namespaces))
 	allReleases := make([]map[string]any, 0)
@@ -1481,10 +1495,7 @@ func (h *Handler) handleConfig(ctx context.Context, c *app.RequestContext) {
 			}
 		}
 		nsItems = append(nsItems, map[string]any{
-			"namespace":  ns,
-			"releaseKey": relKey,
-			"itemCount":  len(maskedList),
-			"items":      maskedList,
+			"namespace": ns, "releaseKey": relKey, "itemCount": len(maskedList), "items": maskedList,
 		})
 
 		rels := h.fetchApolloReleases(ctx, env, ns, 15)
@@ -1497,32 +1508,21 @@ func (h *Handler) handleConfig(ctx context.Context, c *app.RequestContext) {
 			}
 			sort.Strings(keys)
 			allReleases = append(allReleases, map[string]any{
-				"id":        r.ID,
-				"namespace": r.NamespaceName,
-				"cluster":   r.ClusterName,
-				"name":      r.Name,
-				"comment":   r.Comment,
-				"operator":  r.DataChangeCreatedBy,
-				"ts":        parseApolloTimeMs(r.DataChangeCreatedTime),
-				"keys":      keys,
+				"id": r.ID, "namespace": r.NamespaceName, "cluster": r.ClusterName,
+				"name": r.Name, "comment": r.Comment, "operator": r.DataChangeCreatedBy,
+				"ts": parseApolloTimeMs(r.DataChangeCreatedTime), "keys": keys,
 			})
 		}
 	}
-
-	sort.Slice(allReleases, func(i, j int) bool {
-		return allReleases[i]["id"].(int64) > allReleases[j]["id"].(int64)
-	})
+	sort.Slice(allReleases, func(i, j int) bool { return allReleases[i]["id"].(int64) > allReleases[j]["id"].(int64) })
 
 	c.JSON(consts.StatusOK, map[string]any{
-		"env":        env,
-		"appId":      "bytebid",
-		"portalUrl":  "http://118.145.147.65:8070",
-		"namespaces": nsItems,
-		"releases":   allReleases,
+		"env": env, "appId": "bytebid", "portalUrl": h.opts.ApolloPortalURL,
+		"namespaces": nsItems, "releases": allReleases,
 	})
 }
 
-// ---------- Endpoint 6: GET /api/v1/ops/logs (Loki) ----------
+// ---------- Endpoint 7: GET /api/v1/ops/logs ----------
 
 func (h *Handler) handleLogs(ctx context.Context, c *app.RequestContext) {
 	env, _ := h.resolveEnvAndJob(c)
@@ -1534,7 +1534,6 @@ func (h *Handler) handleLogs(ctx context.Context, c *app.RequestContext) {
 	if limit <= 0 || limit > 200 {
 		limit = 80
 	}
-
 	start, end, _ := resolveWindow(rangeStr, "auto")
 
 	selector := `{job=~"auction-backend|nginx"}`
@@ -1555,169 +1554,8 @@ func (h *Handler) handleLogs(ctx context.Context, c *app.RequestContext) {
 	if len(pipes) > 0 {
 		logql += " " + strings.Join(pipes, " ")
 	}
-
-	entries := h.queryLokiLogs(ctx, logql, start, end, limit)
 	c.JSON(consts.StatusOK, map[string]any{
-		"env":   env,
-		"query": logql,
-		"items": entries,
-	})
-}
-
-// ---------- Endpoint 7: POST /api/v1/ops/ai-diagnose (Apollo -> Multi-Provider LLM) ----------
-
-type diagnoseReq struct {
-	Env      string `json:"env"`
-	Range    string `json:"range"`
-	Question string `json:"question"`
-}
-
-func (h *Handler) handleAIDiagnose(ctx context.Context, c *app.RequestContext) {
-	var body diagnoseReq
-	_ = c.BindJSON(&body)
-	env := strings.ToLower(strings.TrimSpace(body.Env))
-	if env != "prod" && env != "boe" {
-		env = h.cfg.Env
-	}
-	job := "bytebid-api-boe"
-	if env == "prod" {
-		job = "bytebid-api"
-	}
-
-	// 1. Dynamically read LLM routing config from Apollo (supports DeepSeek, Volcano Ark, or any OpenAI-compatible provider)
-	llmCfg, _, err := h.fetchApolloConfigRaw(ctx, env, "ai.llm")
-	if err != nil {
-		c.JSON(consts.StatusServiceUnavailable, map[string]any{"error": "无法从 Apollo 读取 ai.llm 配置: " + err.Error()})
-		return
-	}
-	if strings.ToLower(llmCfg["llm.enabled"]) != "true" {
-		c.JSON(consts.StatusServiceUnavailable, map[string]any{"error": "Apollo 中 llm.enabled 当前为 false，请先在 Apollo 开启"})
-		return
-	}
-	provider := strings.TrimSpace(llmCfg["llm.provider"])
-	baseURL := strings.TrimRight(strings.TrimSpace(llmCfg["llm."+provider+".base_url"]), "/")
-	model := strings.TrimSpace(llmCfg["llm."+provider+".model"])
-	apiKey := strings.TrimSpace(llmCfg["llm."+provider+".api_key"])
-	if provider == "" || baseURL == "" || model == "" || apiKey == "" {
-		c.JSON(consts.StatusBadRequest, map[string]any{
-			"error": fmt.Sprintf("Apollo 中当前 provider=%q 配置不完整，请检查 llm.%s.{base_url,model,api_key}", provider, provider),
-		})
-		return
-	}
-
-	// 2. Gather real-time telemetry context concurrently
-	start, end, _ := resolveWindow(body.Range, "auto")
-	var (
-		wg          sync.WaitGroup
-		qps         float64
-		p99Ms       float64
-		err5xx      float64
-		cpuPct      float64
-		memPct      float64
-		streamLag   float64
-		wsConns     float64
-		alerts      []AlertItem
-		errLogs     []LogEntry
-		releases    []apolloReleaseDTO
-	)
-	run := func(fn func()) { wg.Add(1); go func() { defer wg.Done(); fn() }() }
-	run(func() { qps = h.queryPromScalar(ctx, fmt.Sprintf(`sum(rate(bytebid_http_requests_total{job="%s"}[2m]))`, job)) })
-	run(func() { p99Ms = h.queryPromScalar(ctx, fmt.Sprintf(`1000 * histogram_quantile(0.99, sum(rate(bytebid_http_request_duration_seconds_bucket{job="%s"}[2m])) by (le))`, job)) })
-	run(func() { err5xx = h.queryPromScalar(ctx, fmt.Sprintf(`sum(rate(bytebid_http_requests_total{job="%s",status=~"5.."}[2m]))`, job)) })
-	run(func() { cpuPct = h.queryPromScalar(ctx, fmt.Sprintf(`100 * (1 - avg(rate(node_cpu_seconds_total{instance="%s",mode="idle"}[2m])))`, appNodeInstance)) })
-	run(func() { memPct = h.queryPromScalar(ctx, fmt.Sprintf(`100 * (1 - (node_memory_MemAvailable_bytes{instance="%s"} / node_memory_MemTotal_bytes{instance="%s"}))`, appNodeInstance, appNodeInstance)) })
-	run(func() { streamLag = h.queryPromScalar(ctx, fmt.Sprintf(`bytebid_bid_stream_pending{job="%s"}`, job)) })
-	run(func() { wsConns = h.queryPromScalar(ctx, fmt.Sprintf(`bytebid_ws_active_connections{job="%s"}`, job)) })
-	run(func() { alerts = h.fetchAlerts(ctx) })
-	run(func() {
-		errLogs = h.queryLokiLogs(ctx, `{job=~"auction-backend|nginx"} |~ "(?i)(error|panic|status\":5)"`, start, end, 10)
-	})
-	run(func() { releases = h.fetchApolloReleases(ctx, env, "ai.llm", 5) })
-	wg.Wait()
-
-	var logLines []string
-	for _, l := range errLogs {
-		s := l.Line
-		if len(s) > 180 {
-			s = s[:180] + "..."
-		}
-		logLines = append(logLines, fmt.Sprintf("[%s] %s", l.Job, s))
-	}
-	var relLines []string
-	for _, r := range releases {
-		relLines = append(relLines, fmt.Sprintf("%s (%s): %s", r.Name, r.DataChangeCreatedTime, r.Comment))
-	}
-
-	contextBlock := fmt.Sprintf(
-		"目标环境: %s (job=%s)\n实时指标:\n- QPS: %.2f req/s\n- P99延迟: %.2f ms\n- 5xx错误速率: %.3f req/s\n- 节点CPU: %.1f%%\n- 节点内存: %.1f%%\n- WS活跃连接: %.0f\n- Redis竞价队列积压: %.0f\n- 当前Alertmanager告警数: %d\n最近错误日志(%d条):\n%s\n最近Apollo配置发布(%d条):\n%s",
-		strings.ToUpper(env), job, qps, p99Ms, err5xx, cpuPct, memPct, wsConns, streamLag, len(alerts),
-		len(logLines), strings.Join(logLines, "\n"),
-		len(relLines), strings.Join(relLines, "\n"),
-	)
-
-	userPrompt := strings.TrimSpace(body.Question)
-	if userPrompt == "" {
-		userPrompt = "请基于以上实时监控数据、错误日志和配置变更记录，给出一份简明专业的 SRE 巡检诊断结论，按以下三段输出：1) 当前健康定论；2) 关键发现与潜在风险；3) 建议排查/优化动作。控制在 260 字以内，不要虚构未提供的数据。"
-	}
-
-	reqPayload := map[string]any{
-		"model": model,
-		"messages": []map[string]string{
-			{
-				"role":    "system",
-				"content": "你是 ByteBid 直播竞拍平台的资深 SRE 观测诊断助手（类似字节 Argos AI 巡检），擅长结合 Prometheus、Loki、Apollo 变更做精准根因分析。回答必须简洁专业、基于真实数据、使用清晰 Markdown 要点。",
-			},
-			{
-				"role":    "user",
-				"content": contextBlock + "\n\n用户诉求：\n" + userPrompt,
-			},
-		},
-		"max_tokens":  512,
-		"temperature": 0.25,
-	}
-	rawBody, _ := json.Marshal(reqPayload)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(rawBody))
-	if err != nil {
-		c.JSON(consts.StatusInternalServerError, map[string]any{"error": err.Error()})
-		return
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-
-	t0 := time.Now()
-	resp, err := h.llmClient.Do(httpReq)
-	if err != nil {
-		c.JSON(consts.StatusBadGateway, map[string]any{"error": "调用大模型失败: " + err.Error()})
-		return
-	}
-	defer resp.Body.Close()
-	respBytes, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 400 {
-		c.JSON(consts.StatusBadGateway, map[string]any{"error": fmt.Sprintf("大模型返回 HTTP %d: %s", resp.StatusCode, string(respBytes))})
-		return
-	}
-
-	var llmResp struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-		Usage struct {
-			TotalTokens int `json:"total_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.Unmarshal(respBytes, &llmResp); err != nil || len(llmResp.Choices) == 0 {
-		c.JSON(consts.StatusBadGateway, map[string]any{"error": "解析大模型响应失败"})
-		return
-	}
-
-	c.JSON(consts.StatusOK, map[string]any{
-		"provider":    provider,
-		"model":       model,
-		"latencyMs":   time.Since(t0).Milliseconds(),
-		"totalTokens": llmResp.Usage.TotalTokens,
-		"answer":      strings.TrimSpace(llmResp.Choices[0].Message.Content),
+		"env": env, "query": logql, "items": h.queryLokiLogs(ctx, logql, start, end, limit),
 	})
 }
 
