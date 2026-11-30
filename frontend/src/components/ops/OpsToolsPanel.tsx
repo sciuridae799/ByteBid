@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Database, Lock, RotateCcw } from 'lucide-react'
+import { opsApi } from '@/api/ops'
 import { useAuctionStore } from '@/stores/useAuctionStore'
 
 interface Props {
@@ -25,11 +26,12 @@ export function OpsToolsPanel({ env }: Props) {
     const t0 = performance.now()
     try {
       await resetDemo()
+      await opsApi.clearLoadtestHistory()
       setLastResetInfo({
         ok: true,
         time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
         elapsedMs: Math.round(performance.now() - t0),
-        message: '已重建 BOE 初始数据并刷新 Redis 热状态',
+        message: '已复原 BOE 初始数据并清空压测历史',
       })
       setResetConfirmOpen(false)
     } catch (err) {
@@ -76,7 +78,7 @@ export function OpsToolsPanel({ env }: Props) {
             </div>
 
             <p className="mt-3 text-xs leading-relaxed text-slate-500">
-              清空 BOE 测试库并重建初始拍品、竞拍模板、在拍场次与默认测试账号，同步刷新 BOE Redis 缓存并通过 WebSocket 广播全端刷新（无需重启服务）。
+              清空 BOE 测试库并重建初始拍品、竞拍模板、在拍场次与默认测试账号，同步清空 BOE Redis 缓存与压测历史记录，并通过 WebSocket 广播全端刷新。
             </p>
 
             {lastResetInfo && (
@@ -124,7 +126,7 @@ export function OpsToolsPanel({ env }: Props) {
               <div className="min-w-0">
                 <h4 className="text-sm font-bold text-slate-900">确认复原 BOE 初始数据？</h4>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  此操作会清空当前 <strong>BOE 测试库</strong> 中的所有测试拍品、出价与订单记录，并重置为初始演示数据（不影响 CN 生产环境）。
+                  此操作会清空当前 <strong>BOE 测试库</strong> 中的测试拍品、出价、订单与 <strong>BOE 压测历史记录</strong>，并重置为初始演示数据（不影响 CN 生产环境）。
                 </p>
               </div>
             </div>

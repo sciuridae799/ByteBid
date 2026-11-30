@@ -39,6 +39,10 @@ func (h *Handler) StopLoadtest(ctx context.Context, c *app.RequestContext) {
 	h.proxyLoadgen(ctx, c, http.MethodPost, "/stop", nil)
 }
 
+func (h *Handler) ClearLoadtestHistory(ctx context.Context, c *app.RequestContext) {
+	h.proxyLoadgen(ctx, c, http.MethodDelete, "/history", nil)
+}
+
 // GetLoadtestMetrics returns short-window BOE throughput & P50/P95/P99 series for inline PTS charts.
 func (h *Handler) GetLoadtestMetrics(ctx context.Context, c *app.RequestContext) {
 	winMin := 10

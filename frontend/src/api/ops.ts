@@ -380,4 +380,11 @@ export const opsApi = {
     if (!res.ok) throw new Error(data.error || `停止压测失败 (${res.status})`)
     return data
   },
+
+  clearLoadtestHistory: async () => {
+    const res = await fetch('/api/v1/ops/loadtest/history', { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `清空压测历史失败 (${res.status})`)
+    return data
+  },
 }

@@ -127,6 +127,7 @@ func RegisterRoutes(h *server.Hertz, opts Options) {
 	g.POST("/loadtest/run", hd.RunLoadtest)
 	g.POST("/loadtest/stop", hd.StopLoadtest)
 	g.GET("/loadtest/metrics", hd.GetLoadtestMetrics)
+	g.DELETE("/loadtest/history", hd.ClearLoadtestHistory)
 }
 
 // ---------- DTOs ----------
