@@ -30,6 +30,7 @@ type Config struct {
 	AppHost       string
 	SSHUser       string
 	SSHKey        string
+	PollInterval  time.Duration
 }
 
 type JobKind string
@@ -60,13 +61,20 @@ type Runner struct {
 	httpClient *http.Client
 	queue      chan *Job
 
-	mu        sync.Mutex
-	seenCI    map[string]time.Time
-	history   []*Job
-	activeJob *Job
+	mu          sync.Mutex
+	seenCI      map[string]time.Time
+	seenRelease map[string]time.Time
+	history     []*Job
+	activeJob   *Job
 }
 
 func loadConfig() Config {
+	pollSec := 20
+	if v := strings.TrimSpace(os.Getenv("CI_POLL_INTERVAL_SEC")); v != "" {
+		if n, err := time.ParseDuration(v + "s"); err == nil && n >= 10*time.Second {
+			pollSec = int(n.Seconds())
+		}
+	}
 	return Config{
 		ListenAddr:    envOr("CI_LISTEN_ADDR", "10.10.0.2:9099"),
 		WorkDir:       envOr("CI_WORK_DIR", "/opt/bytebid-ci/repo"),
@@ -77,6 +85,7 @@ func loadConfig() Config {
 		AppHost:       envOr("APP_HOST", "10.10.0.1"),
 		SSHUser:       envOr("SSH_USER", "ubuntu"),
 		SSHKey:        envOr("SSH_KEY", "/opt/bytebid-ci/deploy_key"),
+		PollInterval:  time.Duration(pollSec) * time.Second,
 	}
 }
 
@@ -102,13 +111,15 @@ func main() {
 	}
 
 	r := &Runner{
-		cfg:        cfg,
-		httpClient: &http.Client{Timeout: 15 * time.Second},
-		queue:      make(chan *Job, 32),
-		seenCI:     make(map[string]time.Time),
+		cfg:         cfg,
+		httpClient:  &http.Client{Timeout: 12 * time.Second},
+		queue:       make(chan *Job, 32),
+		seenCI:      make(map[string]time.Time),
+		seenRelease: make(map[string]time.Time),
 	}
 
 	go r.workerLoop()
+	go r.pollLoop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, req *http.Request) {
@@ -124,7 +135,12 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	slog.Info("bytebid-ci starting", "addr", cfg.ListenAddr, "repo", cfg.GitHubRepo, "work_dir", cfg.WorkDir)
+	slog.Info("bytebid-ci starting",
+		"addr", cfg.ListenAddr,
+		"repo", cfg.GitHubRepo,
+		"work_dir", cfg.WorkDir,
+		"poll_interval", cfg.PollInterval.String(),
+	)
 	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("server exited", "err", err)
 		os.Exit(1)
@@ -183,7 +199,12 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		if p.Ref == "refs/heads/main" {
-			job := &Job{
+			if r.markReleaseSeen(p.After) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"status":"deduplicated_release"}`))
+				return
+			}
+			r.enqueue(&Job{
 				ID:      fmt.Sprintf("rel-%d-%s", time.Now().Unix(), shortSHA(p.After)),
 				Kind:    JobRelease,
 				Event:   "push",
@@ -192,8 +213,7 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 				Actor:   p.Pusher.Name,
 				Status:  "queued",
 				Summary: "Queued for BOE -> CN release",
-			}
-			r.enqueue(job)
+			})
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write([]byte(`{"status":"queued_release"}`))
 			return
@@ -238,12 +258,12 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "missing head sha", http.StatusBadRequest)
 			return
 		}
-		if r.isDuplicateCI(sha) {
+		if r.markCISeen(sha) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"status":"deduplicated"}`))
+			_, _ = w.Write([]byte(`{"status":"deduplicated_ci"}`))
 			return
 		}
-		job := &Job{
+		r.enqueue(&Job{
 			ID:       fmt.Sprintf("pr%d-%d-%s", p.Number, time.Now().Unix(), shortSHA(sha)),
 			Kind:     JobCI,
 			Event:    "pull_request",
@@ -253,8 +273,7 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 			Actor:    p.PullRequest.User.Login,
 			Status:   "queued",
 			Summary:  fmt.Sprintf("Queued CI for PR #%d", p.Number),
-		}
-		r.enqueue(job)
+		})
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = w.Write([]byte(`{"status":"queued_pr_ci"}`))
 		return
@@ -264,24 +283,198 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 	_, _ = w.Write([]byte(`{"status":"ignored"}`))
 }
 
-func (r *Runner) isDuplicateCI(sha string) bool {
+// pollLoop complements GitHub Webhooks with lightweight ETag polling against api.github.com.
+// If a cross-border webhook packet drops, pollLoop picks up new main commits or open PRs within PollInterval.
+func (r *Runner) pollLoop() {
+	var mainETag, prETag string
+
+	// Seed baseline on startup so service restarts never re-run already-processed commits.
+	if sha, etag, err := r.fetchMainHead(""); err == nil && sha != "" {
+		mainETag = etag
+		r.markReleaseSeen(sha)
+		slog.Info("poller baseline seeded", "main_sha", shortSHA(sha))
+	} else if err != nil {
+		slog.Warn("poller baseline main fetch failed", "err", err)
+	}
+	if prs, etag, err := r.fetchOpenMainPRs(""); err == nil {
+		prETag = etag
+		for _, pr := range prs {
+			if r.hasCompletedCI(pr.Head.SHA) {
+				r.markCISeen(pr.Head.SHA)
+			}
+		}
+		slog.Info("poller open PRs scanned", "count", len(prs))
+	}
+
+	ticker := time.NewTicker(r.cfg.PollInterval)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		// 1. Poll main branch head
+		if sha, etag, err := r.fetchMainHead(mainETag); err == nil {
+			if etag != "" {
+				mainETag = etag
+			}
+			if sha != "" && !r.markReleaseSeen(sha) {
+				slog.Info("poller detected new main commit (webhook fallback)", "sha", shortSHA(sha))
+				r.enqueue(&Job{
+					ID:      fmt.Sprintf("rel-%d-%s", time.Now().Unix(), shortSHA(sha)),
+					Kind:    JobRelease,
+					Event:   "poll_main",
+					Ref:     "refs/heads/main",
+					SHA:     sha,
+					Actor:   "poller",
+					Status:  "queued",
+					Summary: "Queued for BOE -> CN release (poller fallback)",
+				})
+			}
+		}
+
+		// 2. Poll open PRs targeting main
+		if prs, etag, err := r.fetchOpenMainPRs(prETag); err == nil {
+			if etag != "" {
+				prETag = etag
+			}
+			for _, pr := range prs {
+				if pr.Head.SHA == "" {
+					continue
+				}
+				if !r.markCISeen(pr.Head.SHA) {
+					slog.Info("poller detected unchecked PR head (webhook fallback)", "pr", pr.Number, "sha", shortSHA(pr.Head.SHA))
+					r.enqueue(&Job{
+						ID:       fmt.Sprintf("pr%d-%d-%s", pr.Number, time.Now().Unix(), shortSHA(pr.Head.SHA)),
+						Kind:     JobCI,
+						Event:    "poll_pr",
+						Ref:      pr.Head.Ref,
+						SHA:      pr.Head.SHA,
+						PRNumber: pr.Number,
+						Actor:    pr.User.Login,
+						Status:   "queued",
+						Summary:  fmt.Sprintf("Queued CI for PR #%d (poller fallback)", pr.Number),
+					})
+				}
+			}
+		}
+	}
+}
+
+type ghPR struct {
+	Number int `json:"number"`
+	Head   struct {
+		SHA string `json:"sha"`
+		Ref string `json:"ref"`
+	} `json:"head"`
+	User struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+func (r *Runner) githubGet(path, etag string) ([]byte, string, int, error) {
+	url := "https://api.github.com" + path
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+r.cfg.GitHubToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := r.httpClient.Do(req)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return nil, etag, http.StatusNotModified, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil, "", resp.StatusCode, err
+	}
+	if resp.StatusCode >= 300 {
+		return nil, "", resp.StatusCode, fmt.Errorf("github api %s: http %d", path, resp.StatusCode)
+	}
+	return body, resp.Header.Get("ETag"), resp.StatusCode, nil
+}
+
+func (r *Runner) fetchMainHead(etag string) (string, string, error) {
+	body, newETag, code, err := r.githubGet(fmt.Sprintf("/repos/%s/commits/main", r.cfg.GitHubRepo), etag)
+	if err != nil || code == http.StatusNotModified {
+		return "", newETag, err
+	}
+	var c struct {
+		SHA string `json:"sha"`
+	}
+	if err := json.Unmarshal(body, &c); err != nil {
+		return "", newETag, err
+	}
+	return c.SHA, newETag, nil
+}
+
+func (r *Runner) fetchOpenMainPRs(etag string) ([]ghPR, string, error) {
+	body, newETag, code, err := r.githubGet(fmt.Sprintf("/repos/%s/pulls?state=open&base=main", r.cfg.GitHubRepo), etag)
+	if err != nil || code == http.StatusNotModified {
+		return nil, newETag, err
+	}
+	var prs []ghPR
+	if err := json.Unmarshal(body, &prs); err != nil {
+		return nil, newETag, err
+	}
+	return prs, newETag, nil
+}
+
+func (r *Runner) hasCompletedCI(sha string) bool {
+	body, _, code, err := r.githubGet(fmt.Sprintf("/repos/%s/commits/%s/status", r.cfg.GitHubRepo, sha), "")
+	if err != nil || code != http.StatusOK {
+		return false
+	}
+	var st struct {
+		Statuses []struct {
+			Context string `json:"context"`
+			State   string `json:"state"`
+		} `json:"statuses"`
+	}
+	if err := json.Unmarshal(body, &st); err != nil {
+		return false
+	}
+	seen := make(map[string]string)
+	for _, s := range st.Statuses {
+		if _, ok := seen[s.Context]; !ok {
+			seen[s.Context] = s.State
+		}
+	}
+	for _, reqCtx := range []string{"Secret Guard", "Backend (go vet & build)", "Frontend (typecheck & build)"} {
+		state := seen[reqCtx]
+		if state != "success" && state != "failure" {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Runner) markCISeen(sha string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if t, ok := r.seenCI[sha]; ok && time.Since(t) < 2*time.Minute {
+	if _, ok := r.seenCI[sha]; ok {
 		return true
 	}
 	r.seenCI[sha] = time.Now()
 	return false
 }
 
-func (r *Runner) enqueue(job *Job) {
-	if job.Kind == JobCI {
-		r.setStatus(job.SHA, "Secret Guard", "pending", "Queued on bytebid-ci")
-		r.setStatus(job.SHA, "Backend (go vet & build)", "pending", "Queued on bytebid-ci")
-		r.setStatus(job.SHA, "Frontend (typecheck & build)", "pending", "Queued on bytebid-ci")
-	} else {
-		r.setStatus(job.SHA, "Release (BOE -> CN)", "pending", "Queued for main release (BOE -> CN)")
+func (r *Runner) markReleaseSeen(sha string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.seenRelease[sha]; ok {
+		return true
 	}
+	r.seenRelease[sha] = time.Now()
+	return false
+}
+
+func (r *Runner) enqueue(job *Job) {
 	r.queue <- job
 }
 
@@ -298,6 +491,15 @@ func (r *Runner) runJob(job *Job) {
 	r.mu.Lock()
 	r.activeJob = job
 	r.mu.Unlock()
+
+	// Post initial pending statuses from the worker (non-blocking for HTTP webhook handler, ordered strictly before results).
+	if job.Kind == JobCI {
+		r.setStatus(job.SHA, "Secret Guard", "pending", "Running on bytebid-ci")
+		r.setStatus(job.SHA, "Backend (go vet & build)", "pending", "Running on bytebid-ci")
+		r.setStatus(job.SHA, "Frontend (typecheck & build)", "pending", "Running on bytebid-ci")
+	} else {
+		r.setStatus(job.SHA, "Release (BOE -> CN)", "pending", "Stage 1/3: Building artifacts on Node 2")
+	}
 
 	var logBuf bytes.Buffer
 	logf := func(format string, args ...any) {
@@ -345,9 +547,11 @@ func (r *Runner) runJob(job *Job) {
 }
 
 func (r *Runner) checkoutSHA(ctx context.Context, job *Job, logBuf *bytes.Buffer) error {
+	// Ordered by measured latency & reliability on Node 2: fast domestic mirror first, official origin fallback.
 	remotes := []string{
-		"origin",
+		fmt.Sprintf("https://ghfast.top/https://github.com/%s.git", r.cfg.GitHubRepo),
 		fmt.Sprintf("https://gh-proxy.com/https://github.com/%s.git", r.cfg.GitHubRepo),
+		"origin",
 	}
 	refSpecs := []string{"+refs/heads/*:refs/remotes/origin/*"}
 	if job.PRNumber > 0 {
@@ -356,20 +560,14 @@ func (r *Runner) checkoutSHA(ctx context.Context, job *Job, logBuf *bytes.Buffer
 
 	var fetchErr error
 	for _, remote := range remotes {
-		for attempt := 1; attempt <= 2; attempt++ {
-			fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			args := append([]string{
-				"-c", "http.lowSpeedLimit=1000",
-				"-c", "http.lowSpeedTime=10",
-				"fetch", "--prune", remote,
-			}, refSpecs...)
-			fetchErr = r.runCmd(fctx, r.cfg.WorkDir, logBuf, "git", args...)
-			cancel()
-			if fetchErr == nil {
-				break
-			}
-			time.Sleep(1 * time.Second)
-		}
+		fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		args := append([]string{
+			"-c", "http.lowSpeedLimit=1000",
+			"-c", "http.lowSpeedTime=10",
+			"fetch", "--prune", remote,
+		}, refSpecs...)
+		fetchErr = r.runCmd(fctx, r.cfg.WorkDir, logBuf, "git", args...)
+		cancel()
 		if fetchErr == nil {
 			break
 		}
@@ -467,7 +665,6 @@ VITE_DATA_MODE=live VITE_APP_ENV=prod pnpm build
 		r.setStatus(job.SHA, "Frontend (typecheck & build)", "success", fmt.Sprintf("typecheck + BOE & Prod OK (%.1fs)", time.Since(t0).Seconds()))
 	}
 
-	// Pluggable post-CI hook (reserved for future LLM PR Code Review via Apollo ai.llm)
 	if firstErr == nil {
 		if err := r.runPostCIHook(ctx, job, logf); err != nil {
 			return err
@@ -486,8 +683,6 @@ func (r *Runner) executeRelease(job *Job, logf func(string, ...any), logBuf *byt
 	}
 
 	logf("Starting Release (BOE -> CN) for main@%s", shortSHA(job.SHA))
-	r.setStatus(job.SHA, "Release (BOE -> CN)", "pending", "Stage 1/3: Building artifacts on Node 2")
-
 	if err := r.checkoutSHA(ctx, job, logBuf); err != nil {
 		return failRelease("checkout", err)
 	}
@@ -523,7 +718,7 @@ tar -czf %q/dist-prod.tar.gz -C dist .
 		return failRelease("build", err)
 	}
 
-	// Stage 2: Deploy BOE (Local Node 2 bytebid-ops + WireGuard Node 1 BOE)
+	// Stage 2: Deploy BOE (Node 2 bytebid-ops + single WireGuard upload to Node 1 reused by BOE & CN)
 	logf("Stage 2/3: Deploying BOE (Node 2 bytebid-ops + Node 1 :8000)")
 	r.setStatus(job.SHA, "Release (BOE -> CN)", "pending", "Stage 2/3: Deploying BOE & verifying health")
 
@@ -556,20 +751,29 @@ exit 1
 		"-o", "BatchMode=yes",
 	}
 	target := fmt.Sprintf("%s@%s", r.cfg.SSHUser, r.cfg.AppHost)
+	remoteTmpBin := fmt.Sprintf("/tmp/bytebid-api-%s", shortSHA(job.SHA))
+	defer func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_ = r.runCmd(cleanCtx, "/tmp", io.Discard, "ssh", append(append([]string{}, sshOpts...), target,
+			fmt.Sprintf("rm -f %q /tmp/dist-boe.tar.gz /tmp/dist-prod.tar.gz", remoteTmpBin))...)
+	}()
 
+	// Upload bytebid-api ONCE over WireGuard, then reuse locally on Node 1 for BOE and CN.
 	if err := r.runCmd(ctx, stageDir, logBuf, "scp", append(append([]string{}, sshOpts...),
-		filepath.Join(stageDir, "bytebid-api"), target+":/opt/bytebid/boe/bytebid-api.new")...); err != nil {
-		return failRelease("scp-boe-api", err)
+		filepath.Join(stageDir, "bytebid-api"), target+":"+remoteTmpBin)...); err != nil {
+		return failRelease("scp-api", err)
 	}
 	if err := r.runCmd(ctx, stageDir, logBuf, "scp", append(append([]string{}, sshOpts...),
 		filepath.Join(stageDir, "dist-boe.tar.gz"), target+":/tmp/dist-boe.tar.gz")...); err != nil {
 		return failRelease("scp-boe-web", err)
 	}
 
-	remoteBOE := `set -euo pipefail
+	remoteBOE := fmt.Sprintf(`set -euo pipefail
 if [ -f /opt/bytebid/boe/bytebid-api ]; then
   cp -f /opt/bytebid/boe/bytebid-api /opt/bytebid/boe/bytebid-api.bak
 fi
+cp -f %q /opt/bytebid/boe/bytebid-api.new
 chmod +x /opt/bytebid/boe/bytebid-api.new
 mv -f /opt/bytebid/boe/bytebid-api.new /opt/bytebid/boe/bytebid-api
 rm -rf /tmp/dist-boe-staging && mkdir -p /tmp/dist-boe-staging
@@ -584,10 +788,10 @@ for i in $(seq 1 15); do
   sleep 1
 done
 curl -fsS http://127.0.0.1:18080/healthz >/dev/null
-OPS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/v1/ops/nodes)
+OPS_CODE=$(curl -s -o /dev/null -w "%%{http_code}" http://127.0.0.1:8000/api/v1/ops/nodes)
 echo "BOE_OPS_HTTP=$OPS_CODE"
 [ "$OPS_CODE" = "200" ]
-`
+`, remoteTmpBin)
 	if err := r.runCmd(ctx, stageDir, logBuf, "ssh", append(append([]string{}, sshOpts...), target, remoteBOE)...); err != nil {
 		return failRelease("deploy-boe-app", err)
 	}
@@ -597,23 +801,20 @@ echo "BOE_OPS_HTTP=$OPS_CODE"
 		return failRelease("pre-cn-gate", err)
 	}
 
-	// Stage 3: Deploy CN Prod (:80)
+	// Stage 3: Deploy CN Prod (:80) reusing the already-uploaded binary on Node 1
 	logf("Stage 3/3: Deploying CN Prod (Node 1 :80)")
 	r.setStatus(job.SHA, "Release (BOE -> CN)", "pending", "Stage 3/3: Deploying CN Prod & verifying isolation")
 
-	if err := r.runCmd(ctx, stageDir, logBuf, "scp", append(append([]string{}, sshOpts...),
-		filepath.Join(stageDir, "bytebid-api"), target+":/opt/bytebid/prod/bytebid-api.new")...); err != nil {
-		return failRelease("scp-cn-api", err)
-	}
 	if err := r.runCmd(ctx, stageDir, logBuf, "scp", append(append([]string{}, sshOpts...),
 		filepath.Join(stageDir, "dist-prod.tar.gz"), target+":/tmp/dist-prod.tar.gz")...); err != nil {
 		return failRelease("scp-cn-web", err)
 	}
 
-	remoteCN := `set -euo pipefail
+	remoteCN := fmt.Sprintf(`set -euo pipefail
 if [ -f /opt/bytebid/prod/bytebid-api ]; then
   cp -f /opt/bytebid/prod/bytebid-api /opt/bytebid/prod/bytebid-api.bak
 fi
+cp -f %q /opt/bytebid/prod/bytebid-api.new
 chmod +x /opt/bytebid/prod/bytebid-api.new
 mv -f /opt/bytebid/prod/bytebid-api.new /opt/bytebid/prod/bytebid-api
 rm -rf /tmp/dist-prod-staging && mkdir -p /tmp/dist-prod-staging
@@ -628,10 +829,10 @@ for i in $(seq 1 15); do
   sleep 1
 done
 curl -fsS http://127.0.0.1:8080/healthz >/dev/null
-CN_OPS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:80/api/v1/ops/nodes)
+CN_OPS_CODE=$(curl -s -o /dev/null -w "%%{http_code}" http://127.0.0.1:80/api/v1/ops/nodes)
 echo "CN_OPS_HTTP=$CN_OPS_CODE"
 [ "$CN_OPS_CODE" = "404" ]
-`
+`, remoteTmpBin)
 	if err := r.runCmd(ctx, stageDir, logBuf, "ssh", append(append([]string{}, sshOpts...), target, remoteCN)...); err != nil {
 		return failRelease("deploy-cn-app", err)
 	}
@@ -648,17 +849,16 @@ func (r *Runner) runPostCIHook(_ context.Context, _ *Job, _ func(string, ...any)
 	return nil
 }
 
-// runPreCNReleaseGate is the extension point for future LLM canary judgment between BOE and CN
-// (e.g. querying local Prometheus/Loki metrics & logs + Apollo ai.llm before promoting to CN).
+// runPreCNReleaseGate is the extension point for future LLM canary judgment between BOE and CN.
 func (r *Runner) runPreCNReleaseGate(_ context.Context, _ *Job, _ func(string, ...any)) error {
 	return nil
 }
 
-func (r *Runner) runCmd(ctx context.Context, dir string, logBuf *bytes.Buffer, name string, args ...string) error {
+func (r *Runner) runCmd(ctx context.Context, dir string, out io.Writer, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Stdout = logBuf
-	cmd.Stderr = logBuf
+	cmd.Stdout = out
+	cmd.Stderr = out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process != nil {
