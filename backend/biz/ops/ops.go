@@ -280,6 +280,8 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 
 	step := 0
 	switch stepStr {
+	case "5s":
+		step = 5
 	case "15s":
 		step = 15
 	case "30s":
@@ -291,7 +293,7 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 	default:
 		switch {
 		case dur <= 15*time.Minute:
-			step = 15
+			step = 5
 		case dur <= 1*time.Hour:
 			step = 30
 		case dur <= 6*time.Hour:
@@ -299,6 +301,10 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 		default:
 			step = 600
 		}
+	}
+	// Guard against excessive points (>720) on long ranges like 6h/24h
+	if minStep := int(dur.Seconds()) / 720; minStep > step {
+		step = minStep
 	}
 	return start, now, step
 }
@@ -847,7 +853,11 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	cmpName := compareLabel(compare)
 
 	start, end, step := resolveWindow(rangeStr, stepStr)
-	rateWin := fmt.Sprintf("%ds", maxInt(step*2, 60))
+	rateSec := step * 2
+	if step <= 15 {
+		rateSec = maxInt(step*3, 20)
+	}
+	rateWin := fmt.Sprintf("%ds", rateSec)
 	matcher := buildMatcher(job, methodFilter, statusFilter)
 	errMatcher := buildMatcher(job, methodFilter, "5xx")
 	latMatcher := buildMatcher(job, methodFilter, "")

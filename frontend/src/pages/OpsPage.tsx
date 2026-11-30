@@ -58,6 +58,7 @@ const RANGE_OPTIONS = [
 
 const STEP_OPTIONS = [
   { value: 'auto', label: 'Auto' },
+  { value: '5s', label: '5s' },
   { value: '15s', label: '15s' },
   { value: '60s', label: '1m' },
   { value: '300s', label: '5m' },
