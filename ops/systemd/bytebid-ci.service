@@ -1,0 +1,18 @@
+[Unit]
+Description=ByteBid Self-Hosted GitHub Webhook CI/CD Runner (BOE -> CN)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/bytebid-ci
+EnvironmentFile=/opt/bytebid-ci/ci.env
+ExecStart=/opt/bytebid-ci/bytebid-ci
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
