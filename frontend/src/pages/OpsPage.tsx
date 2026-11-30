@@ -32,9 +32,10 @@ import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { AiInspectBar } from '@/components/ops/AiInspectBar'
 import { formatDateTime } from '@/utils/format'
 import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
+import { OpsLoadtestPanel } from '@/components/ops/OpsLoadtestPanel'
 import { OpsToolsPanel } from '@/components/ops/OpsToolsPanel'
 
-type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs' | 'tools'
+type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs' | 'loadtest' | 'tools'
 
 const SUB_TABS: { key: OpsTab; label: string }[] = [
   { key: 'overview', label: '概览' },
@@ -44,6 +45,7 @@ const SUB_TABS: { key: OpsTab; label: string }[] = [
   { key: 'nodes', label: '节点' },
   { key: 'config', label: '配置' },
   { key: 'logs', label: '日志' },
+  { key: 'loadtest', label: '压测' },
   { key: 'tools', label: '工具' },
 ]
 
@@ -112,7 +114,7 @@ export function OpsPage() {
   const [logQuery, setLogQuery] = useState('')
 
   const fetchActiveTab = useCallback(async () => {
-    if (tab === 'tools') return
+    if (tab === 'tools' || tab === 'loadtest') return
     setLoading(true)
     setError(null)
     try {
@@ -1164,10 +1166,11 @@ export function OpsPage() {
           </div>
         )}
 
-        {/* ==================== 8. 工具（仅 BOE 写操作） ==================== */}
-        {tab === 'tools' && (
-          <OpsToolsPanel env={env} onJumpOverview={() => setTab('overview')} />
-        )}
+        {/* ==================== 8. 压测（BytePTS · 仅 BOE） ==================== */}
+        {tab === 'loadtest' && <OpsLoadtestPanel env={env} />}
+
+        {/* ==================== 9. 工具（仅 BOE 运维动作） ==================== */}
+        {tab === 'tools' && <OpsToolsPanel env={env} />}
       </div>
     </div>
   )

@@ -268,6 +268,17 @@ export interface LoadtestSummary {
   maxMs: number
   dataReceivedKB: number
   checksPassRate: number
+  server5xxRate?: number
+  slaPass?: boolean
+  slaReasons?: string[]
+}
+
+export interface LoadtestMetricsResp {
+  env: string
+  range: number
+  step: number
+  qpsSeries: OpsSeries[]
+  latencySeries: OpsSeries[]
 }
 
 export interface LoadtestRunRecord {
@@ -275,6 +286,7 @@ export interface LoadtestRunRecord {
   env: string
   targetBase: string
   scenario: string
+  mode?: 'constant' | 'ramp'
   label: string
   tag?: string
   vus: number
@@ -341,9 +353,13 @@ export const opsApi = {
 
   getLoadtestStatus: () => fetchJson<LoadtestStatusResp>('/api/v1/ops/loadtest/status'),
 
+  getLoadtestMetrics: (range: '5m' | '10m' | '15m' | '30m' = '10m') =>
+    fetchJson<LoadtestMetricsResp>(`/api/v1/ops/loadtest/metrics?range=${range}`),
+
   runLoadtest: async (payload: {
     env: 'boe'
     scenario: string
+    mode?: 'constant' | 'ramp'
     vus: number
     durationSec: number
     tag?: string
