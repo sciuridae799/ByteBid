@@ -23,6 +23,51 @@ const (
 	obsNodeInstance = "bytebid-monitor"
 )
 
+type registeredEndpoint struct {
+	Method string
+	Path   string
+}
+
+var officialEndpoints = []registeredEndpoint{
+	{Method: "GET", Path: "/api/v1/products"},
+	{Method: "POST", Path: "/api/v1/products"},
+	{Method: "PUT", Path: "/api/v1/products/:product_id"},
+	{Method: "DELETE", Path: "/api/v1/products/:product_id"},
+	{Method: "POST", Path: "/api/v1/uploads/image"},
+	{Method: "GET", Path: "/api/v1/auctions"},
+	{Method: "POST", Path: "/api/v1/auctions/launch"},
+	{Method: "POST", Path: "/api/v1/auctions/:auction_id/bids"},
+	{Method: "POST", Path: "/api/v1/auctions/:auction_id/explain"},
+	{Method: "POST", Path: "/api/v1/auctions/:auction_id/force-end"},
+	{Method: "GET", Path: "/api/v1/bids"},
+	{Method: "GET", Path: "/api/v1/feed"},
+	{Method: "GET", Path: "/api/v1/orders"},
+	{Method: "POST", Path: "/api/v1/orders/:order_id/pay"},
+	{Method: "GET", Path: "/api/v1/rule-templates"},
+	{Method: "POST", Path: "/api/v1/rule-templates"},
+	{Method: "PUT", Path: "/api/v1/rule-templates/:template_id"},
+	{Method: "DELETE", Path: "/api/v1/rule-templates/:template_id"},
+	{Method: "GET", Path: "/api/v1/auth/accounts"},
+	{Method: "GET", Path: "/api/v1/auth/me"},
+	{Method: "POST", Path: "/api/v1/auth/login"},
+	{Method: "POST", Path: "/api/v1/auth/register"},
+	{Method: "POST", Path: "/api/v1/auth/quick-login"},
+	{Method: "POST", Path: "/api/v1/users"},
+}
+
+var officialPaths = func() []string {
+	seen := make(map[string]struct{}, len(officialEndpoints))
+	out := make([]string, 0, len(officialEndpoints))
+	for _, ep := range officialEndpoints {
+		if _, ok := seen[ep.Path]; !ok {
+			seen[ep.Path] = struct{}{}
+			out = append(out, ep.Path)
+		}
+	}
+	sort.Strings(out)
+	return out
+}()
+
 type Options struct {
 	DefaultEnv      string
 	PromURL         string
@@ -260,6 +305,8 @@ func buildMatcher(job, methodFilter, statusFilter string) string {
 	parts := []string{fmt.Sprintf(`job="%s"`, job)}
 	if m := sanitizeLabelVal(methodFilter); m != "" && m != "all" {
 		parts = append(parts, fmt.Sprintf(`path="%s"`, m))
+	} else {
+		parts = append(parts, `path=~"/api/v1/(products|auctions|bids|feed|orders|rule-templates|auth|uploads|users).*"`)
 	}
 	switch statusFilter {
 	case "2xx":
@@ -399,32 +446,6 @@ func (h *Handler) queryPromScalar(ctx context.Context, expr string) float64 {
 		return 0
 	}
 	return items[0].Val
-}
-
-func (h *Handler) queryPromLabelValues(ctx context.Context, label, match string) []string {
-	u, _ := url.Parse(h.opts.PromURL + "/api/v1/label/" + label + "/values")
-	q := u.Query()
-	if match != "" {
-		q.Add("match[]", match)
-	}
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil
-	}
-	resp, err := h.httpClient.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
-	var parsed struct {
-		Data []string `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil
-	}
-	sort.Strings(parsed.Data)
-	return parsed.Data
 }
 
 func (h *Handler) fetchPromTargets(ctx context.Context) []TargetRow {
@@ -832,8 +853,8 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	availExpr := fmt.Sprintf(`100 * (1 - ((sum(rate(bytebid_http_requests_total{%s}[%s])) or vector(0)) / clamp_min(sum(rate(bytebid_http_requests_total{%s}[%s])), 0.0001)))`, errMatcher, rateWin, matcher, rateWin)
 	qpsExpr := fmt.Sprintf(`sum(rate(bytebid_http_requests_total{%s}[%s])) or vector(0)`, matcher, rateWin)
 	latExpr := fmt.Sprintf(`1000 * histogram_quantile(%s, sum(rate(bytebid_http_request_duration_seconds_bucket{%s}[%s])) by (le))`, quantile, latMatcher, rateWin)
-	failByPathExpr := fmt.Sprintf(`topk(5, sum by (path, status) (rate(bytebid_http_requests_total{job="%s",status=~"4..|5.."}[%s])))`, job, rateWin)
-	topRoutesExpr := fmt.Sprintf(`topk(5, sum by (path) (rate(bytebid_http_requests_total{job="%s"}[%s])))`, job, rateWin)
+	failByPathExpr := fmt.Sprintf(`topk(5, sum by (path, status) (rate(bytebid_http_requests_total{job="%s",path=~"/api/v1/(products|auctions|bids|feed|orders|rule-templates|auth|uploads|users).*",status=~"4..|5.."}[%s])))`, job, rateWin)
+	topRoutesExpr := fmt.Sprintf(`topk(5, sum by (path) (rate(bytebid_http_requests_total{job="%s",path=~"/api/v1/(products|auctions|bids|feed|orders|rule-templates|auth|uploads|users).*"}[%s])))`, job, rateWin)
 
 	var appCpuExpr, obsCpuExpr string
 	switch cpuMode {
@@ -910,7 +931,7 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 		apolloReleases = append(r1, r2...)
 		sort.Slice(apolloReleases, func(i, j int) bool { return apolloReleases[i].ID > apolloReleases[j].ID })
 	})
-	run(func() { methods = h.queryPromLabelValues(ctx, "path", fmt.Sprintf(`bytebid_http_requests_total{job="%s"}`, job)) })
+	methods = officialPaths
 	run(func() { targetsUp = h.queryPromScalar(ctx, `sum(up)`) })
 	run(func() { targetsTotal = h.queryPromScalar(ctx, `count(up)`) })
 	run(func() {
@@ -1238,22 +1259,20 @@ func (h *Handler) handleEndpoints(ctx context.Context, c *app.RequestContext) {
 	run(func() { p99Res, _ = h.queryPromInstant(ctx, fmt.Sprintf(`1000 * histogram_quantile(0.99, sum by (method, path, le) (rate(bytebid_http_request_duration_seconds_bucket{job="%s"}[%s])))`, job, win)) })
 	wg.Wait()
 
-	rows := make(map[string]*EndpointRow)
-	getRow := func(m map[string]string) *EndpointRow {
-		k := m["method"] + " " + m["path"]
-		if r, ok := rows[k]; ok {
-			return r
-		}
-		r := &EndpointRow{Method: m["method"], Path: m["path"], Availability: 100}
-		rows[k] = r
-		return r
+	rows := make(map[string]*EndpointRow, len(officialEndpoints))
+	for _, ep := range officialEndpoints {
+		k := ep.Method + " " + ep.Path
+		rows[k] = &EndpointRow{Method: ep.Method, Path: ep.Path, Availability: 100}
 	}
-	for _, it := range qpsRes { getRow(it.Metric).QPS = round3(it.Val) }
-	for _, it := range err4Res { getRow(it.Metric).Err4xxQPS = round3(it.Val) }
-	for _, it := range err5Res { getRow(it.Metric).Err5xxQPS = round3(it.Val) }
-	for _, it := range p50Res { getRow(it.Metric).P50Ms = round2(it.Val) }
-	for _, it := range p95Res { getRow(it.Metric).P95Ms = round2(it.Val) }
-	for _, it := range p99Res { getRow(it.Metric).P99Ms = round2(it.Val) }
+	findRow := func(m map[string]string) *EndpointRow {
+		return rows[m["method"]+" "+m["path"]]
+	}
+	for _, it := range qpsRes { if r := findRow(it.Metric); r != nil { r.QPS = round3(it.Val) } }
+	for _, it := range err4Res { if r := findRow(it.Metric); r != nil { r.Err4xxQPS = round3(it.Val) } }
+	for _, it := range err5Res { if r := findRow(it.Metric); r != nil { r.Err5xxQPS = round3(it.Val) } }
+	for _, it := range p50Res { if r := findRow(it.Metric); r != nil { r.P50Ms = round2(it.Val) } }
+	for _, it := range p95Res { if r := findRow(it.Metric); r != nil { r.P95Ms = round2(it.Val) } }
+	for _, it := range p99Res { if r := findRow(it.Metric); r != nil { r.P99Ms = round2(it.Val) } }
 
 	list := make([]EndpointRow, 0, len(rows))
 	for _, r := range rows {
@@ -1262,7 +1281,15 @@ func (h *Handler) handleEndpoints(ctx context.Context, c *app.RequestContext) {
 		}
 		list = append(list, *r)
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].QPS > list[j].QPS })
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].QPS != list[j].QPS {
+			return list[i].QPS > list[j].QPS
+		}
+		if list[i].Path != list[j].Path {
+			return list[i].Path < list[j].Path
+		}
+		return list[i].Method < list[j].Method
+	})
 	c.JSON(consts.StatusOK, map[string]any{"env": env, "job": job, "items": list})
 }
 

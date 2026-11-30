@@ -19,20 +19,17 @@ func MetricsAndAccessLog() app.HandlerFunc {
 
 		dur := time.Since(start)
 		method := string(c.Method())
-		path := c.FullPath()
-		if path == "" {
-			path = string(c.Path())
-		}
+		matchedPath := c.FullPath()
 		status := c.Response.StatusCode()
 
-		// Avoid polluting business metrics with Prometheus self-scrapes
-		if path != "/metrics" && path != "/healthz" {
-			obs.HTTPRequestsTotal.WithLabelValues(method, path, strconv.Itoa(status)).Inc()
-			obs.HTTPRequestDuration.WithLabelValues(method, path).Observe(dur.Seconds())
+		// Record business HTTP metrics strictly for matched non-infra, non-WS routes
+		if matchedPath != "" && matchedPath != "/metrics" && matchedPath != "/healthz" && matchedPath != "/ws" {
+			obs.HTTPRequestsTotal.WithLabelValues(method, matchedPath, strconv.Itoa(status)).Inc()
+			obs.HTTPRequestDuration.WithLabelValues(method, matchedPath).Observe(dur.Seconds())
 
 			slog.Info("http_request",
 				"method", method,
-				"path", path,
+				"path", matchedPath,
 				"status", status,
 				"latency_ms", float64(dur.Microseconds())/1000.0,
 				"client_ip", c.ClientIP(),
