@@ -18,7 +18,6 @@ import {
   Server,
   SlidersHorizontal,
 } from 'lucide-react'
-import { BrandLogo } from '@/components/common/BrandLogo'
 import {
   opsApi,
   type OpsConfigResp,
@@ -180,66 +179,7 @@ export function OpsPage() {
   }, [endpoints, endpointSearch])
 
   return (
-    <div className="min-h-screen bg-[#F5F6F8] text-slate-900">
-      {/* Standalone Argos Top Brand Bar (Hosted on 2nd Observability Node 43.139.223.137) */}
-      <header className="sticky top-0 z-40 h-14 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <BrandLogo className="h-8 w-8" />
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[15px] font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
-                ByteBid
-              </span>
-              <span className="h-4 w-px bg-slate-200" />
-              <span className="text-sm font-bold text-slate-800 whitespace-nowrap">运维观测台</span>
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                独立观测节点 · 43.139.223.137
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs shrink-0">
-            <a
-              href="http://118.145.147.65:8000/live"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden md:inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 font-medium text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors"
-            >
-              BOE 测试
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="http://118.145.147.65/live"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden md:inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 font-medium text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors"
-            >
-              CN 线上
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="http://43.139.223.137:3000"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
-            >
-              Grafana
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="http://118.145.147.65:8070"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
-            >
-              Apollo
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-          </div>
-        </div>
-      </header>
-
+    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
       {/* Argos-style Top Context & Sub-Tab Strip */}
       <div className="sticky top-14 z-30 border-b border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 sm:px-6">
@@ -270,7 +210,7 @@ export function OpsPage() {
                     key={item.key}
                     type="button"
                     onClick={() => setTab(item.key)}
-                    className={`relative whitespace-nowrap px-3 py-3 text-[13px] transition-colors cursor-pointer ${
+                    className={`relative whitespace-nowrap px-2.5 sm:px-3 py-3 text-[12.5px] sm:text-[13px] transition-colors cursor-pointer ${
                       active
                         ? 'font-semibold text-[#1664FF]'
                         : 'font-medium text-slate-600 hover:text-slate-900'
@@ -297,7 +237,7 @@ export function OpsPage() {
               <select
                 value={env}
                 onChange={(e) => setEnv(e.target.value as 'prod' | 'boe')}
-                className="h-8 appearance-none rounded-md border border-slate-200/90 bg-slate-50/70 pl-6 pr-7 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-white focus:border-[#1664FF] focus:bg-white focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all"
+                className="h-8 leading-8 py-0 appearance-none rounded-md border border-slate-200/90 bg-slate-50/70 pl-6 pr-7 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-white focus:border-[#1664FF] focus:bg-white focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all"
               >
                 <option value="boe">BOE (Test)</option>
                 <option value="prod">CN (Prod)</option>
@@ -319,7 +259,7 @@ export function OpsPage() {
                 <select
                   value={range}
                   onChange={(e) => setRange(e.target.value)}
-                  className="h-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-slate-700 hover:bg-slate-50/70 focus:outline-none cursor-pointer"
+                  className="h-full leading-8 py-0 appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-slate-700 hover:bg-slate-50/70 focus:outline-none cursor-pointer"
                 >
                   {RANGE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -369,7 +309,7 @@ export function OpsPage() {
                   <select
                     value={methodFilter}
                     onChange={(e) => setMethodFilter(e.target.value)}
-                    className={`h-8 min-w-[176px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
+                    className={`h-8 leading-8 py-0 min-w-[176px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
                       methodFilter ? 'font-medium text-slate-800' : 'text-slate-400'
                     }`}
                   >
@@ -387,7 +327,7 @@ export function OpsPage() {
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className={`h-8 min-w-[136px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
+                    className={`h-8 leading-8 py-0 min-w-[136px] appearance-none rounded-md border border-slate-200/90 bg-white pl-3 pr-8 text-xs hover:border-slate-300 focus:border-[#1664FF] focus:ring-2 focus:ring-[#1664FF]/15 focus:outline-none cursor-pointer transition-all ${
                       statusFilter ? 'font-medium text-slate-800' : 'text-slate-400'
                     }`}
                   >
@@ -432,7 +372,7 @@ export function OpsPage() {
                     <select
                       value={step}
                       onChange={(e) => setStep(e.target.value)}
-                      className="h-full appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                      className="h-full leading-8 py-0 appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
                     >
                       {STEP_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -452,7 +392,7 @@ export function OpsPage() {
                     <select
                       value={compare}
                       onChange={(e) => setCompare(e.target.value as 'none' | '1h' | '1d')}
-                      className="h-full appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                      className="h-full leading-8 py-0 appearance-none bg-transparent pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
                     >
                       {COMPARE_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -966,7 +906,7 @@ export function OpsPage() {
                   </div>
 
                   {/* CPU / Memory / Disk Bars */}
-                  <div className="grid grid-cols-3 gap-3 pt-1 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-1 text-xs">
                     {[
                       { label: 'CPU 使用率', val: `${n.cpuPct.toFixed(1)}%`, pct: n.cpuPct, bar: idx === 0 ? 'bg-[#1664FF]' : 'bg-emerald-500' },
                       { label: '物理内存', val: `${n.memUsedGb.toFixed(1)} / ${n.memTotalGb.toFixed(1)}G`, pct: n.memPct, bar: n.memPct > 80 ? 'bg-rose-500' : 'bg-[#1664FF]' },
@@ -1150,7 +1090,7 @@ export function OpsPage() {
                   <select
                     value={logJob}
                     onChange={(e) => setLogJob(e.target.value)}
-                    className="h-8 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
+                    className="h-8 leading-8 py-0 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
                   >
                     <option value="all">全部来源</option>
                     <option value="auction-backend">auction-backend</option>
@@ -1162,7 +1102,7 @@ export function OpsPage() {
                   <select
                     value={logLevel}
                     onChange={(e) => setLogLevel(e.target.value)}
-                    className="h-8 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
+                    className="h-8 leading-8 py-0 appearance-none rounded-md border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
                   >
                     <option value="all">全部级别</option>
                     <option value="error">仅 Error / 5xx</option>

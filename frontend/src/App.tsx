@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { TopNavBar } from '@/components/common/TopNavBar'
 import { MobileBottomNav } from '@/components/common/MobileBottomNav'
@@ -9,6 +9,8 @@ import { LiveRoomPage } from '@/pages/LiveRoomPage'
 import { ConsolePage } from '@/pages/ConsolePage'
 import { useAuctionStore } from '@/stores/useAuctionStore'
 import { useSessionStore } from '@/stores/useSessionStore'
+
+const OpsPage = lazy(() => import('@/pages/OpsPage').then((m) => ({ default: m.OpsPage })))
 
 export default function App() {
   const init = useAuctionStore((s) => s.init)
@@ -43,7 +45,8 @@ export default function App() {
 
 function AppShell() {
   const { pathname } = useLocation()
-  const isLive = pathname.startsWith('/live') || pathname === '/'
+  const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
+  const isLive = pathname.startsWith('/live') || pathname === '/' || (!isBOE && pathname.startsWith('/ops'))
   const shellBg = isLive ? 'bg-[#0b0d13]' : 'bg-[#F5F6F8]'
 
   return (
@@ -57,6 +60,22 @@ function AppShell() {
           <Route path="/" element={<Navigate to="/live" replace />} />
           <Route path="/live" element={<LiveRoomPage />} />
           <Route path="/console" element={<ConsolePage />} />
+          {isBOE && (
+            <Route
+              path="/ops"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] flex items-center justify-center text-xs text-slate-400">
+                      加载运维观测台...
+                    </div>
+                  }
+                >
+                  <OpsPage />
+                </Suspense>
+              }
+            />
+          )}
           <Route path="*" element={<Navigate to="/live" replace />} />
         </Routes>
       </div>

@@ -86,3 +86,11 @@ select.appearance-none {
 select.appearance-none::picker-icon {
   display: none !important;
 }
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

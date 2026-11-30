@@ -21,6 +21,7 @@ import { useAuctionStore } from '@/stores/useAuctionStore'
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
+  const isOps = pathname.startsWith('/ops')
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
   const isDark = isLive
 
@@ -178,7 +179,7 @@ export function TopNavBar() {
           <Link
             to="/console"
             className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-              !isLive
+              !isLive && !isOps
                 ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
                 : isDark
                   ? 'text-white/70 hover:text-white'
@@ -189,25 +190,47 @@ export function TopNavBar() {
             商家中控台
           </Link>
           {isBOE && (
-            <a
-              href="http://43.139.223.137"
-              target="_blank"
-              rel="noreferrer"
+            <Link
+              to="/ops"
               className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-                isDark
-                  ? 'text-white/70 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                isOps
+                  ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
+                  : isDark
+                    ? 'text-white/70 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Activity className="h-3.5 w-3.5 shrink-0" />
               运维观测台
-              <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
-            </a>
+            </Link>
           )}
         </nav>
 
-        {/* RIGHT: Mobile Switcher + Uniform-Height WS Status + Auth Pill */}
+        {/* RIGHT: Clean Ops Shortcuts on /ops; WS Status + Auth Pill on Business Pages */}
         <div className="flex shrink-0 items-center justify-self-end gap-1.5 md:gap-2.5">
+          {isOps ? (
+            <>
+              <a
+                href="http://43.139.223.137:3000"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+              >
+                Grafana
+                <ExternalLink className="h-3 w-3 opacity-60" />
+              </a>
+              <a
+                href="http://118.145.147.65:8070"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+              >
+                Apollo
+                <ExternalLink className="h-3 w-3 opacity-60" />
+              </a>
+            </>
+          ) : (
+            <>
 
           <span
             className={`hidden md:inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium ${
@@ -350,6 +373,8 @@ export function TopNavBar() {
               <LogIn className="h-3.5 w-3.5 shrink-0" />
               登录 / 注册
             </button>
+          )}
+            </>
           )}
         </div>
       </div>

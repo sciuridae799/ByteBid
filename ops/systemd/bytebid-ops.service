@@ -14,7 +14,7 @@ Environment=OPS_LOKI_URL=http://10.10.0.2:3100
 Environment=OPS_APOLLO_CONFIG_URL=http://10.10.0.1:8085/apollo-config
 Environment=OPS_APOLLO_ADMIN_URL=http://10.10.0.1:8085/apollo-admin
 Environment=OPS_APOLLO_PORTAL_URL=http://118.145.147.65:8070
-ExecStart=/opt/bytebid-ops/bytebid-ops -addr 127.0.0.1:9098
+ExecStart=/opt/bytebid-ops/bytebid-ops -addr 10.10.0.2:9098
 Restart=always
 RestartSec=3
 LimitNOFILE=65535
