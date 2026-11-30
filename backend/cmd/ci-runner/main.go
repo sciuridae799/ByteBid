@@ -586,7 +586,7 @@ func (r *Runner) checkoutSHA(ctx context.Context, job *Job, logBuf *bytes.Buffer
 
 func (r *Runner) runSecretGuard(ctx context.Context, logBuf *bytes.Buffer) error {
 	script := `set -euo pipefail
-FORBIDDEN=$(git ls-files | grep -E '(^|/)(AGENTS\.md|.*\.pem|.*\.key|\.env(\..*)?)$' | grep -vE '\.env\.(example|production|development)$' || true)
+FORBIDDEN=$(git ls-files | grep -E '(^|/)(服务账号与密码\.md|.*\.pem|.*\.key|\.env(\..*)?)$' | grep -vE '\.env\.(example|production|development)$' || true)
 if [ -n "$FORBIDDEN" ]; then
   echo "FORBIDDEN FILE: $FORBIDDEN"
   exit 1

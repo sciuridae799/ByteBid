@@ -438,9 +438,17 @@ export function OpsLoadtestPanel({ env }: Props) {
             >
               {latestRun?.summary ? `${(latestRun.summary.server5xxRate ?? 0).toFixed(2)}%` : '—'}
             </span>
-            <span className="text-[11px] text-slate-400">
-              dropped {latestRun?.summary?.droppedIterations ?? 0}
-            </span>
+            {latestRun?.summary && (
+              <span
+                className={`text-[11px] ${
+                  (latestRun.summary.droppedIterations ?? 0) > 0 ? 'text-amber-500' : 'text-slate-400'
+                }`}
+              >
+                {(latestRun.summary.droppedIterations ?? 0) > 0
+                  ? `饱和丢弃 ${latestRun.summary.droppedIterations}`
+                  : '无请求丢弃'}
+              </span>
+            )}
           </div>
         </div>
 
