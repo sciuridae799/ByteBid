@@ -197,27 +197,9 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 			_, _ = w.Write([]byte(`{"status":"queued_release"}`))
 			return
 		}
-		if strings.HasPrefix(p.Ref, "refs/heads/") {
-			if r.isDuplicateCI(p.After) {
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"status":"deduplicated"}`))
-				return
-			}
-			job := &Job{
-				ID:      fmt.Sprintf("ci-%d-%s", time.Now().Unix(), shortSHA(p.After)),
-				Kind:    JobCI,
-				Event:   "push",
-				Ref:     p.Ref,
-				SHA:     p.After,
-				Actor:   p.Pusher.Name,
-				Status:  "queued",
-				Summary: "Queued for CI checks",
-			}
-			r.enqueue(job)
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = w.Write([]byte(`{"status":"queued_ci"}`))
-			return
-		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ignored_non_main_push"}`))
+		return
 
 	case "pull_request":
 		var p struct {
@@ -243,6 +225,11 @@ func (r *Runner) handleWebhook(w http.ResponseWriter, req *http.Request) {
 		if p.Action != "opened" && p.Action != "synchronize" && p.Action != "reopened" {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"status":"ignored_pr_action"}`))
+			return
+		}
+		if p.PullRequest.Base.Ref != "main" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"ignored_non_main_pr"}`))
 			return
 		}
 		sha := p.PullRequest.Head.SHA
@@ -357,11 +344,37 @@ func (r *Runner) runJob(job *Job) {
 }
 
 func (r *Runner) checkoutSHA(ctx context.Context, job *Job, logBuf *bytes.Buffer) error {
-	if err := r.runCmd(ctx, r.cfg.WorkDir, logBuf, "git", "fetch", "--prune", "origin"); err != nil {
-		return fmt.Errorf("git fetch failed: %w", err)
+	remotes := []string{
+		"origin",
+		fmt.Sprintf("https://gh-proxy.com/https://github.com/%s.git", r.cfg.GitHubRepo),
 	}
+	refSpecs := []string{"+refs/heads/*:refs/remotes/origin/*"}
 	if job.PRNumber > 0 {
-		_ = r.runCmd(ctx, r.cfg.WorkDir, logBuf, "git", "fetch", "origin", fmt.Sprintf("+refs/pull/%d/head", job.PRNumber))
+		refSpecs = append(refSpecs, fmt.Sprintf("+refs/pull/%d/head:refs/remotes/origin/pr-%d", job.PRNumber, job.PRNumber))
+	}
+
+	var fetchErr error
+	for _, remote := range remotes {
+		for attempt := 1; attempt <= 2; attempt++ {
+			fctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			args := append([]string{
+				"-c", "http.lowSpeedLimit=1000",
+				"-c", "http.lowSpeedTime=15",
+				"fetch", "--prune", remote,
+			}, refSpecs...)
+			fetchErr = r.runCmd(fctx, r.cfg.WorkDir, logBuf, "git", args...)
+			cancel()
+			if fetchErr == nil {
+				break
+			}
+			time.Sleep(1 * time.Second)
+		}
+		if fetchErr == nil {
+			break
+		}
+	}
+	if fetchErr != nil {
+		return fmt.Errorf("git fetch failed: %w", fetchErr)
 	}
 	if err := r.runCmd(ctx, r.cfg.WorkDir, logBuf, "git", "checkout", "--detach", "--force", job.SHA); err != nil {
 		return fmt.Errorf("git checkout %s failed: %w", shortSHA(job.SHA), err)
