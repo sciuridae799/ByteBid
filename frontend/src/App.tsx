@@ -9,6 +9,7 @@ import { LiveRoomPage } from '@/pages/LiveRoomPage'
 import { ConsolePage } from '@/pages/ConsolePage'
 import { useAuctionStore } from '@/stores/useAuctionStore'
 import { useSessionStore } from '@/stores/useSessionStore'
+import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
 
 const OpsPage = lazy(() => import('@/pages/OpsPage').then((m) => ({ default: m.OpsPage })))
 
@@ -46,8 +47,10 @@ export default function App() {
 function AppShell() {
   const { pathname } = useLocation()
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
+  const opsTheme = useOpsThemeStore((s) => s.theme)
+  const isOps = isBOE && pathname.startsWith('/ops')
   const isLive = pathname.startsWith('/live') || pathname === '/' || (!isBOE && pathname.startsWith('/ops'))
-  const shellBg = isLive ? 'bg-[#0b0d13]' : 'bg-[#F5F6F8]'
+  const shellBg = isLive ? 'bg-[#0b0d13]' : isOps && opsTheme === 'dark' ? 'bg-[#060911]' : 'bg-[#F5F6F8]'
 
   return (
     <div className={`min-h-screen flex flex-col ${shellBg}`}>

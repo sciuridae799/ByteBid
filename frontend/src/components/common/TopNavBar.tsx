@@ -13,17 +13,22 @@ import {
   LogOut,
   ShieldCheck,
   Check,
+  Sun,
+  Moon,
 } from 'lucide-react'
 import { BrandLogo } from '@/components/common/BrandLogo'
 import { useSessionStore } from '@/stores/useSessionStore'
 import { useAuctionStore } from '@/stores/useAuctionStore'
+import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
 
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
   const isOps = pathname.startsWith('/ops')
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
-  const isDark = isLive
+  const { theme: opsTheme, toggleTheme: toggleOpsTheme } = useOpsThemeStore()
+  const isOpsDark = isOps && opsTheme === 'dark'
+  const isDark = isLive || isOpsDark
 
   const { currentUser, demoAccounts, openAuthModal, quickLogin, logout } = useSessionStore()
   const wsState = useAuctionStore((s) => s.wsState)
@@ -56,9 +61,11 @@ export function TopNavBar() {
   return (
     <header
       className={`sticky top-0 z-40 h-14 border-b backdrop-blur-md transition-colors ${
-        isLive
-          ? 'border-white/10 bg-[#0d0f15]/95 text-white'
-          : 'border-slate-200 bg-white/95 text-slate-900'
+        isOpsDark
+          ? 'border-slate-800 bg-[#080c14]/95 text-white'
+          : isLive
+            ? 'border-white/10 bg-[#0d0f15]/95 text-white'
+            : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
       <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-2 md:gap-3 px-3 md:px-6">
@@ -210,11 +217,28 @@ export function TopNavBar() {
         <div className="flex shrink-0 items-center justify-self-end gap-1.5 md:gap-2.5">
           {isOps ? (
             <>
+              <button
+                type="button"
+                onClick={toggleOpsTheme}
+                title={isOpsDark ? '切换为浅色主题' : '切换为暗黑主题'}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                  isOpsDark
+                    ? 'border-slate-700 bg-slate-900 text-amber-300 hover:border-slate-600 hover:bg-slate-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'
+                }`}
+              >
+                {isOpsDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{isOpsDark ? '浅色' : '暗色'}</span>
+              </button>
               <a
                 href="http://43.139.223.137:3000"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+                className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                  isOpsDark
+                    ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'
+                }`}
               >
                 Grafana
                 <ExternalLink className="h-3 w-3 opacity-60" />
@@ -223,7 +247,11 @@ export function TopNavBar() {
                 href="http://118.145.147.65:8070"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF] transition-colors"
+                className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                  isOpsDark
+                    ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'
+                }`}
               >
                 Apollo
                 <ExternalLink className="h-3 w-3 opacity-60" />

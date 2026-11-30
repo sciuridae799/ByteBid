@@ -94,3 +94,97 @@ select.appearance-none::picker-icon {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Scoped Dark Theme for /ops Observability Console (matches original #060911 / #0e1525 palette) */
+.ops-dark {
+  color-scheme: dark;
+}
+.ops-dark .bg-white,
+.ops-dark .bg-white\/95 {
+  background-color: #0e1525 !important;
+}
+.ops-dark .bg-slate-50,
+.ops-dark .bg-slate-50\/80,
+.ops-dark .bg-slate-50\/70,
+.ops-dark .bg-slate-50\/60,
+.ops-dark .bg-slate-100,
+.ops-dark .bg-slate-100\/75 {
+  background-color: #131c31 !important;
+}
+.ops-dark .border-slate-200,
+.ops-dark .border-slate-200\/90,
+.ops-dark .border-slate-200\/80,
+.ops-dark .border-slate-100 {
+  border-color: #1e293b !important;
+}
+.ops-dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+.ops-dark .text-slate-900,
+.ops-dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+.ops-dark .text-slate-700,
+.ops-dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+.ops-dark .text-slate-500,
+.ops-dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+.ops-dark .bg-blue-50,
+.ops-dark .bg-blue-50\/70,
+.ops-dark .bg-blue-50\/60 {
+  background-color: rgba(22, 100, 255, 0.16) !important;
+}
+.ops-dark .border-blue-100,
+.ops-dark .border-blue-200 {
+  border-color: rgba(59, 130, 246, 0.32) !important;
+}
+.ops-dark .text-\[\#1664FF\] {
+  color: #60a5fa !important;
+}
+.ops-dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+.ops-dark .text-emerald-700,
+.ops-dark .text-emerald-600 {
+  color: #34d399 !important;
+}
+.ops-dark .ring-emerald-200 {
+  --tw-ring-color: rgba(16, 185, 129, 0.35) !important;
+}
+.ops-dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+.ops-dark .text-amber-700 {
+  color: #fbbf24 !important;
+}
+.ops-dark .ring-amber-200,
+.ops-dark .border-amber-200\/80 {
+  --tw-ring-color: rgba(245, 158, 11, 0.35) !important;
+  border-color: rgba(245, 158, 11, 0.32) !important;
+}
+.ops-dark .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+}
+.ops-dark .text-rose-700,
+.ops-dark .text-rose-600 {
+  color: #fb7185 !important;
+}
+.ops-dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+.ops-dark .bg-slate-200\/80 {
+  background-color: #1e293b !important;
+}
+.ops-dark select option {
+  background-color: #0e1525;
+  color: #f1f5f9;
+}
+.ops-dark .hover\:bg-slate-50:hover,
+.ops-dark .hover\:bg-slate-50\/70:hover,
+.ops-dark .hover\:bg-slate-100:hover,
+.ops-dark .hover\:bg-blue-50\/40:hover {
+  background-color: #182338 !important;
+}

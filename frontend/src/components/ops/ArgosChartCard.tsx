@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import type { OpsChartData } from '@/api/ops'
+import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
 
 interface SelectOption {
   value: string
@@ -65,12 +66,13 @@ function formatClock(ts: number): string {
   return `${hh}:${mm}`
 }
 
-function buildOption(data: OpsChartData, compact: boolean): echarts.EChartsOption {
+function buildOption(data: OpsChartData, compact: boolean, dark: boolean): echarts.EChartsOption {
   const unit = data.unit || ''
   const isAvail = unit === '%' && data.sloLine && data.sloLine >= 95
 
   const series: echarts.SeriesOption[] = data.series.map((s, idx) => {
-    const color = s.color || ['#1664FF', '#F97316', '#10B981', '#8B5CF6', '#EF4444'][idx % 5]
+    const rawColor = s.color || ['#1664FF', '#F97316', '#10B981', '#8B5CF6', '#EF4444'][idx % 5]
+    const color = dark && rawColor === '#1664FF' ? '#3B82F6' : rawColor
     const markLineData: NonNullable<echarts.LineSeriesOption['markLine']>['data'] = []
     if (idx === 0 && typeof data.sloLine === 'number') {
       markLineData.push({
@@ -163,17 +165,17 @@ function buildOption(data: OpsChartData, compact: boolean): echarts.EChartsOptio
     xAxis: {
       type: 'time',
       splitNumber: compact ? 3 : 6,
-      axisLine: { lineStyle: { color: '#E2E8F0' } },
+      axisLine: { lineStyle: { color: dark ? '#1E293B' : '#E2E8F0' } },
       axisTick: { show: false },
       axisLabel: {
-        color: '#64748B',
+        color: dark ? '#94A3B8' : '#64748B',
         fontSize: 10,
         hideOverlap: true,
         formatter: (val: number) => formatClock(val),
       },
       splitLine: {
         show: true,
-        lineStyle: { color: '#F1F5F9', type: 'dashed' },
+        lineStyle: { color: dark ? '#131C2E' : '#F1F5F9', type: 'dashed' },
       },
     },
     yAxis: {
@@ -185,20 +187,20 @@ function buildOption(data: OpsChartData, compact: boolean): echarts.EChartsOptio
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        color: '#64748B',
+        color: dark ? '#94A3B8' : '#64748B',
         fontSize: 10,
         formatter: (v: number) => formatAxisValue(v, unit),
       },
       splitLine: {
         show: true,
-        lineStyle: { color: '#E2E8F0', type: 'dashed' },
+        lineStyle: { color: dark ? '#1E293B' : '#E2E8F0', type: 'dashed' },
       },
     },
     series,
   }
 }
 
-function ChartCanvas({ data, height, compact }: { data: OpsChartData; height: number; compact: boolean }) {
+function ChartCanvas({ data, height, compact, dark }: { data: OpsChartData; height: number; compact: boolean; dark: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
 
@@ -219,8 +221,8 @@ function ChartCanvas({ data, height, compact }: { data: OpsChartData; height: nu
 
   useEffect(() => {
     if (!chartRef.current) return
-    chartRef.current.setOption(buildOption(data, compact), true)
-  }, [data, compact])
+    chartRef.current.setOption(buildOption(data, compact, dark), true)
+  }, [data, compact, dark])
 
   return <div ref={containerRef} style={{ height }} className="w-full" />
 }
@@ -239,6 +241,7 @@ export function ArgosChartCard({
   onRefresh,
   badgeDot = false,
 }: ArgosChartCardProps) {
+  const dark = useOpsThemeStore((s) => s.theme === 'dark')
   const [expanded, setExpanded] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
 
@@ -316,7 +319,7 @@ export function ArgosChartCard({
         {/* Chart Area */}
         <div className="px-2 pb-2">
           {data && data.series.length > 0 ? (
-            <ChartCanvas data={data} height={height} compact={compact} />
+            <ChartCanvas data={data} height={height} compact={compact} dark={dark} />
           ) : (
             <div
               style={{ height }}
@@ -397,7 +400,7 @@ export function ArgosChartCard({
           onClick={() => setExpanded(false)}
         >
           <div
-            className="w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+            className={`w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-5 shadow-2xl ${dark ? 'ops-dark' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
@@ -413,7 +416,7 @@ export function ArgosChartCard({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ChartCanvas data={data} height={380} compact={false} />
+            <ChartCanvas data={data} height={380} compact={false} dark={dark} />
           </div>
         </div>
       )}

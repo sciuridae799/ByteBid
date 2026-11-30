@@ -31,6 +31,7 @@ import {
 import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { AiInspectBar } from '@/components/ops/AiInspectBar'
 import { formatDateTime } from '@/utils/format'
+import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
 
 type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs'
 
@@ -75,6 +76,7 @@ function formatUptime(sec: number): string {
 }
 
 export function OpsPage() {
+  const isDark = useOpsThemeStore((s) => s.theme === 'dark')
   const defaultEnv: 'prod' | 'boe' = 'boe'
 
   const [tab, setTab] = useState<OpsTab>('overview')
@@ -179,7 +181,7 @@ export function OpsPage() {
   }, [endpoints, endpointSearch])
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
+    <div className={`min-h-[calc(100vh-3.5rem)] transition-colors ${isDark ? 'ops-dark bg-[#060911] text-slate-100' : 'bg-[#F5F6F8] text-slate-900'}`}>
       {/* Argos-style Top Context & Sub-Tab Strip */}
       <div className="sticky top-14 z-30 border-b border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 sm:px-6">
