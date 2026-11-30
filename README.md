@@ -32,3 +32,27 @@
 | 买家直播间 | http://118.145.147.65:8000/live |
 | 商家中控台 | http://118.145.147.65:8000/console |
 | 运维观测台 | http://118.145.147.65:8000/ops |
+
+## 本地启动（免装数据库）
+
+前端开发代理默认连接公开的 BOE 测试环境，克隆仓库后无需安装 MySQL、Redis 或 Go 即可启动热更新预览：
+
+```bash
+git clone https://github.com/sciuridae799/ByteBid.git
+cd ByteBid/frontend
+pnpm install
+cd ..
+make dev
+```
+
+启动后访问 `http://localhost:5173`（如需连接自己本地启动的后端，可通过环境变量覆盖代理地址）：
+
+```bash
+VITE_API_TARGET=http://127.0.0.1:18080 make dev
+```
+
+提交代码前可运行与 CI 一致的本地检查：
+
+```bash
+make check
+```

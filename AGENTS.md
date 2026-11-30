@@ -112,6 +112,12 @@ ByteBid/
 
 ---
 
+### 常用本地命令
+- `make dev`：启动前端本地热更新（默认代理到 BOE 测试环境，访问 `http://localhost:5173`；可用 `VITE_API_TARGET` / `VITE_OPS_TARGET` 覆盖目标后端）。
+- `make check`：在本地执行与 CI 一致的后端 `go vet`/编译检查和前端类型/双环境构建检查。
+
+---
+
 ## 5. Git 与发布规范
 
 - **分支与保护**：
