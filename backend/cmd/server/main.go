@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("config", "configs/config.yaml", "path to config yaml")
+	cfgPath := flag.String("config", "configs/config.boe.yaml", "path to config yaml")
 	flag.Parse()
 
 	cfg, err := config.Load(*cfgPath)

@@ -1,6 +1,5 @@
 env: "prod"
 auto_seed: false
-lab_target_base: "http://118.145.147.65"
 
 server:
   host: "127.0.0.1"
