@@ -481,7 +481,7 @@ export function OpsLoadtestPanel({ env }: Props) {
 
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
         <ArgosChartCard
-          title="BOE 实时吞吐趋势（QPS / 5xx）"
+          title="吞吐趋势（QPS）"
           description="Prometheus 30s 滚动窗口，施压中每 3 秒自动刷新"
           data={metrics ? { unit: 'req/s', series: metrics.qpsSeries } : null}
           height={205}
@@ -497,7 +497,7 @@ export function OpsLoadtestPanel({ env }: Props) {
           onRefresh={() => void refreshMetrics()}
         />
         <ArgosChartCard
-          title="BOE 响应延迟分位（P50 / P95 / P99）"
+          title="响应延迟（P50/95/99）"
           description="开环逐步加压加压下观察延迟拐点与尾延迟走势"
           data={metrics ? { unit: 'ms', series: metrics.latencySeries } : null}
           height={205}
