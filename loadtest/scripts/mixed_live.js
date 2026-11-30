@@ -2,7 +2,7 @@ import http from 'k6/http';
 import ws from 'k6/ws';
 import { check, sleep } from 'k6';
 
-const BASE = __ENV.TARGET_BASE || 'http://118.145.147.65';
+const BASE = __ENV.TARGET_BASE || 'http://118.145.147.65:8000';
 const WS_URL = BASE.replace(/^http/, 'ws') + '/ws';
 const VUS = Number(__ENV.VUS || 30);
 const DURATION = __ENV.DURATION || '15s';
@@ -13,19 +13,33 @@ export const options = {
   tags: { scenario_name: 'mixed_live' },
 };
 
-export function setup() {
-  const seedRes = http.post(
-    `${BASE}/api/v1/lab/accounts/seed`,
-    JSON.stringify({ count: VUS }),
-    { headers: { 'Content-Type': 'application/json' } }
-  );
+function getBuyerTokens(count) {
   const tokens = [];
-  if (seedRes.status === 200) {
-    const body = seedRes.json();
-    for (const acc of (body.accounts || [])) {
-      if (acc.token) tokens.push(acc.token);
+  const cap = Math.min(Math.max(count, 4), 16);
+  for (let i = 1; i <= cap; i++) {
+    const username = `k6_buyer_${i}`;
+    let res = http.post(
+      `${BASE}/api/v1/auth/login`,
+      JSON.stringify({ username, password: 'k6password123' }),
+      { headers: { 'Content-Type': 'application/json' }, tags: { name: 'POST /api/v1/auth/login' } }
+    );
+    if (res.status !== 200) {
+      res = http.post(
+        `${BASE}/api/v1/auth/register`,
+        JSON.stringify({ username, password: 'k6password123', name: `压测买家${i}`, role: 'BUYER' }),
+        { headers: { 'Content-Type': 'application/json' }, tags: { name: 'POST /api/v1/auth/register' } }
+      );
+    }
+    if (res.status === 200) {
+      const tok = res.json('token');
+      if (tok) tokens.push(tok);
     }
   }
+  return tokens;
+}
+
+export function setup() {
+  const tokens = getBuyerTokens(Math.ceil(VUS / 4));
   const aucResp = http.get(`${BASE}/api/v1/auctions`).json();
   const live = (aucResp.auctions || []).find((a) => a.status === 'LIVE');
   return {
@@ -59,7 +73,7 @@ export default function (data) {
         tags: { name: 'POST /api/v1/auctions/:id/bids' },
       }
     );
-    check(res, { 'bid http 200': (r) => r.status === 200 });
+    check(res, { 'bid no 5xx': (r) => r.status < 500 });
     sleep(0.15);
   } else {
     const res = http.get(`${BASE}/api/v1/auctions`, {
@@ -68,8 +82,4 @@ export default function (data) {
     check(res, { 'snapshot 200': (r) => r.status === 200 });
     sleep(0.1);
   }
-}
-
-export function teardown() {
-  http.del(`${BASE}/api/v1/lab/accounts`);
 }

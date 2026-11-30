@@ -1,7 +1,7 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE = __ENV.TARGET_BASE || 'http://118.145.147.65';
+const BASE = __ENV.TARGET_BASE || 'http://118.145.147.65:8000';
 const VUS = Number(__ENV.VUS || 30);
 const DURATION = __ENV.DURATION || '15s';
 

@@ -256,6 +256,42 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T
 }
 
+
+export interface LoadtestSummary {
+  totalReqs: number
+  rps: number
+  failedRate: number
+  avgMs: number
+  p50Ms: number
+  p95Ms: number
+  p99Ms: number
+  maxMs: number
+  dataReceivedKB: number
+  checksPassRate: number
+}
+
+export interface LoadtestRunRecord {
+  id: string
+  env: string
+  targetBase: string
+  scenario: string
+  label: string
+  tag?: string
+  vus: number
+  durationSec: number
+  startedAt: number
+  finishedAt?: number
+  status: 'running' | 'completed' | 'stopped' | 'failed'
+  summary?: LoadtestSummary
+  error?: string
+}
+
+export interface LoadtestStatusResp {
+  current: LoadtestRunRecord | null
+  logs: string[]
+  history: LoadtestRunRecord[]
+}
+
 export const opsApi = {
   getOverview: (params: {
     env: 'prod' | 'boe'
@@ -301,5 +337,31 @@ export const opsApi = {
     if (params.level && params.level !== 'all') qs.set('level', params.level)
     if (params.q?.trim()) qs.set('q', params.q.trim())
     return fetchJson<OpsLogsResp>(`/api/v1/ops/logs?${qs.toString()}`)
+  },
+
+  getLoadtestStatus: () => fetchJson<LoadtestStatusResp>('/api/v1/ops/loadtest/status'),
+
+  runLoadtest: async (payload: {
+    env: 'boe'
+    scenario: string
+    vus: number
+    durationSec: number
+    tag?: string
+  }) => {
+    const res = await fetch('/api/v1/ops/loadtest/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `启动压测失败 (${res.status})`)
+    return data as LoadtestRunRecord
+  },
+
+  stopLoadtest: async () => {
+    const res = await fetch('/api/v1/ops/loadtest/stop', { method: 'POST' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `停止压测失败 (${res.status})`)
+    return data
   },
 }

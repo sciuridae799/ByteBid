@@ -76,6 +76,7 @@ type Options struct {
 	ApolloConfigURL string
 	ApolloAdminURL  string
 	ApolloPortalURL string
+	LoadgenURL      string
 }
 
 type Handler struct {
@@ -105,6 +106,9 @@ func RegisterRoutes(h *server.Hertz, opts Options) {
 	if opts.ApolloPortalURL == "" {
 		opts.ApolloPortalURL = "http://118.145.147.65:8070"
 	}
+	if opts.LoadgenURL == "" {
+		opts.LoadgenURL = "http://10.10.0.2:9095"
+	}
 
 	hd := &Handler{
 		opts:       opts,
@@ -119,6 +123,9 @@ func RegisterRoutes(h *server.Hertz, opts Options) {
 	g.GET("/nodes", hd.handleNodes)
 	g.GET("/config", hd.handleConfig)
 	g.GET("/logs", hd.handleLogs)
+	g.GET("/loadtest/status", hd.GetLoadtestStatus)
+	g.POST("/loadtest/run", hd.RunLoadtest)
+	g.POST("/loadtest/stop", hd.StopLoadtest)
 }
 
 // ---------- DTOs ----------

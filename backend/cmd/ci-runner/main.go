@@ -729,6 +729,7 @@ fi
 cp -f %q/bytebid-ops /opt/bytebid-ops/bytebid-ops.new
 chmod +x /opt/bytebid-ops/bytebid-ops.new
 mv -f /opt/bytebid-ops/bytebid-ops.new /opt/bytebid-ops/bytebid-ops
+mkdir -p /opt/bytebid-loadgen/scripts && cp -f /opt/bytebid-ci/repo/loadtest/scripts/*.js /opt/bytebid-loadgen/scripts/ 2>/dev/null || true
 sudo systemctl restart bytebid-ops
 for i in $(seq 1 15); do
   if systemctl is-active --quiet bytebid-ops && curl -fsS http://10.10.0.2:9098/healthz >/dev/null; then
