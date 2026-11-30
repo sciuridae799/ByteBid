@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { TopNavBar } from '@/components/common/TopNavBar'
 import { MobileBottomNav } from '@/components/common/MobileBottomNav'
@@ -7,7 +7,7 @@ import { AuthModal } from '@/components/common/AuthModal'
 import { WinModal } from '@/components/live/WinModal'
 import { LiveRoomPage } from '@/pages/LiveRoomPage'
 import { ConsolePage } from '@/pages/ConsolePage'
-import { LabPage } from '@/pages/LabPage'
+const OpsPage = lazy(() => import('@/pages/OpsPage').then((m) => ({ default: m.OpsPage })))
 import { useAuctionStore } from '@/stores/useAuctionStore'
 import { useSessionStore } from '@/stores/useSessionStore'
 
@@ -44,9 +44,8 @@ export default function App() {
 
 function AppShell() {
   const { pathname } = useLocation()
-  const isLab = pathname.startsWith('/lab')
   const isLive = pathname.startsWith('/live') || pathname === '/'
-  const shellBg = isLab ? 'bg-[#060911]' : isLive ? 'bg-[#0b0d13]' : 'bg-[#F5F6F8]'
+  const shellBg = isLive ? 'bg-[#0b0d13]' : 'bg-[#F5F6F8]'
 
   return (
     <div className={`min-h-screen flex flex-col ${shellBg}`}>
@@ -59,7 +58,7 @@ function AppShell() {
           <Route path="/" element={<Navigate to="/live" replace />} />
           <Route path="/live" element={<LiveRoomPage />} />
           <Route path="/console" element={<ConsolePage />} />
-          <Route path="/lab" element={<LabPage />} />
+          <Route path="/ops" element={<Suspense fallback={<div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] flex items-center justify-center text-xs text-slate-400">加载运维观测台...</div>}><OpsPage /></Suspense>} />
           <Route path="*" element={<Navigate to="/live" replace />} />
         </Routes>
       </div>

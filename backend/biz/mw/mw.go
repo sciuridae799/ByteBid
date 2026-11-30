@@ -27,7 +27,7 @@ func MetricsAndAccessLog() app.HandlerFunc {
 		status := c.Response.StatusCode()
 
 		// Avoid polluting business metrics with Prometheus self-scrapes
-		if path != "/metrics" && path != "/healthz" && !strings.HasPrefix(path, "/api/v1/lab/") {
+		if path != "/metrics" && path != "/healthz" && !strings.HasPrefix(path, "/api/v1/lab/") && !strings.HasPrefix(path, "/api/v1/ops/") {
 			obs.HTTPRequestsTotal.WithLabelValues(method, path, strconv.Itoa(status)).Inc()
 			obs.HTTPRequestDuration.WithLabelValues(method, path).Observe(dur.Seconds())
 

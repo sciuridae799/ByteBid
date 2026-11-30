@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   Radio,
   LayoutDashboard,
-  FlaskConical,
+  Activity,
   Wifi,
   WifiOff,
   ExternalLink,
@@ -21,9 +21,9 @@ import { useAuctionStore } from '@/stores/useAuctionStore'
 export function TopNavBar() {
   const { pathname } = useLocation()
   const isLive = pathname.startsWith('/live')
-  const isLab = pathname.startsWith('/lab')
+  const isOps = pathname.startsWith('/ops')
   const isBOE = import.meta.env.VITE_APP_ENV === 'boe'
-  const isDark = isLive || isLab
+  const isDark = isLive
 
   const { currentUser, demoAccounts, openAuthModal, quickLogin, logout } = useSessionStore()
   const wsState = useAuctionStore((s) => s.wsState)
@@ -56,11 +56,9 @@ export function TopNavBar() {
   return (
     <header
       className={`sticky top-0 z-40 h-14 border-b backdrop-blur-md transition-colors ${
-        isLab
-          ? 'border-slate-800 bg-[#080c14]/95 text-white'
-          : isLive
-            ? 'border-white/10 bg-[#0d0f15]/95 text-white'
-            : 'border-slate-200 bg-white/95 text-slate-900'
+        isLive
+          ? 'border-white/10 bg-[#0d0f15]/95 text-white'
+          : 'border-slate-200 bg-white/95 text-slate-900'
       }`}
     >
       <div className="mx-auto flex sm:grid sm:grid-cols-[1fr_auto_1fr] h-full max-w-[1600px] items-center justify-between gap-2 md:gap-3 px-3 md:px-6">
@@ -181,7 +179,7 @@ export function TopNavBar() {
           <Link
             to="/console"
             className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-              !isLive && !isLab
+              !isLive && !isOps
                 ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
                 : isDark
                   ? 'text-white/70 hover:text-white'
@@ -192,17 +190,17 @@ export function TopNavBar() {
             商家中控台
           </Link>
           <Link
-            to="/lab"
+            to="/ops"
             className={`inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 md:px-3.5 transition-all ${
-              isLab
-                ? 'bg-emerald-600 text-white shadow-sm font-semibold'
+              isOps
+                ? 'bg-[#1664FF] text-white shadow-sm font-semibold'
                 : isDark
                   ? 'text-white/70 hover:text-white'
                   : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-            压测测试台
+            <Activity className="h-3.5 w-3.5 shrink-0" />
+            运维观测台
           </Link>
         </nav>
 
@@ -342,11 +340,9 @@ export function TopNavBar() {
               type="button"
               onClick={() => openAuthModal({ preferRole: isLive ? 'BUYER' : 'MERCHANT' })}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 md:px-3.5 text-xs font-bold transition-all cursor-pointer ${
-                isLab
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                  : isLive
-                    ? 'bg-[#FE2C55] text-white hover:bg-[#e8244b]'
-                    : 'bg-[#1664FF] text-white hover:bg-blue-700'
+                isLive
+                  ? 'bg-[#FE2C55] text-white hover:bg-[#e8244b]'
+                  : 'bg-[#1664FF] text-white hover:bg-blue-700'
               }`}
             >
               <LogIn className="h-3.5 w-3.5 shrink-0" />

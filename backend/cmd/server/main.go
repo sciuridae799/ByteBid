@@ -11,6 +11,7 @@ import (
 	rdal "bytebid/backend/biz/dal/redis"
 	apihandler "bytebid/backend/biz/handler/bytebid/api"
 	"bytebid/backend/biz/lab"
+	"bytebid/backend/biz/ops"
 	"bytebid/backend/biz/mw"
 	"bytebid/backend/biz/router"
 	"bytebid/backend/biz/service"
@@ -87,6 +88,7 @@ func main() {
 	// Register Thrift-generated HTTP routes
 	router.GeneratedRegister(h)
 	lab.RegisterRoutes(h, aucSvc, cfg)
+	ops.RegisterRoutes(h, cfg)
 	upload.RegisterRoutes(h)
 
 	// Custom infrastructure routes: WebSocket, Prometheus /metrics, Health check

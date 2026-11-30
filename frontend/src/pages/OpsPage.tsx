@@ -1,0 +1,976 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  FileText,
+  Filter,
+  Gauge,
+  HelpCircle,
+  MoreVertical,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react'
+import {
+  opsApi,
+  type OpsConfigResp,
+  type OpsEndpointsResp,
+  type OpsLogsResp,
+  type OpsOverviewResp,
+  type OpsRuntimeResp,
+  type OpsStorageResp,
+} from '@/api/ops'
+import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
+import { AiInspectBar } from '@/components/ops/AiInspectBar'
+import { formatDateTime } from '@/utils/format'
+
+type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'config' | 'logs'
+
+const SUB_TABS: { key: OpsTab; label: string }[] = [
+  { key: 'overview', label: '概览' },
+  { key: 'endpoints', label: '接口' },
+  { key: 'storage', label: '存储' },
+  { key: 'runtime', label: 'Runtime' },
+  { key: 'config', label: '配置' },
+  { key: 'logs', label: '日志' },
+]
+
+const RANGE_OPTIONS = [
+  { value: '15m', label: 'Last 15 min' },
+  { value: '1h', label: 'Last 1 hour' },
+  { value: '6h', label: 'Last 6 hours' },
+  { value: '24h', label: 'Last 24 hours' },
+]
+
+const STEP_OPTIONS = [
+  { value: 'auto', label: 'Auto' },
+  { value: '15s', label: '15s' },
+  { value: '60s', label: '1m' },
+  { value: '300s', label: '5m' },
+]
+
+const COMPARE_OPTIONS = [
+  { value: 'none', label: 'None' },
+  { value: '1h', label: '环比 1h 前' },
+  { value: '1d', label: '同比昨日' },
+]
+
+function formatUptime(sec: number): string {
+  if (sec <= 0) return '—'
+  const d = Math.floor(sec / 86400)
+  const h = Math.floor((sec % 86400) / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (d > 0) return `${d}d ${h}h ${m}m`
+  if (h > 0) return `${h}h ${m}m`
+  return `${m}m`
+}
+
+export function OpsPage() {
+  const defaultEnv: 'prod' | 'boe' = import.meta.env.VITE_APP_ENV === 'boe' ? 'boe' : 'prod'
+
+  const [tab, setTab] = useState<OpsTab>('overview')
+  const [env, setEnv] = useState<'prod' | 'boe'>(defaultEnv)
+  const [range, setRange] = useState('1h')
+  const [step, setStep] = useState('auto')
+  const [methodFilter, setMethodFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [compare, setCompare] = useState<'none' | '1h' | '1d'>('none')
+  const [latencyMode, setLatencyMode] = useState<'p50' | 'p95' | 'p99'>('p99')
+  const [cpuMode, setCpuMode] = useState<'avg' | 'max' | 'process'>('avg')
+
+  const [goldenOpen, setGoldenOpen] = useState(true)
+  const [sliModalOpen, setSliModalOpen] = useState(false)
+  const [eventsModalOpen, setEventsModalOpen] = useState(false)
+
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [overview, setOverview] = useState<OpsOverviewResp | null>(null)
+  const [endpoints, setEndpoints] = useState<OpsEndpointsResp | null>(null)
+  const [storage, setStorage] = useState<OpsStorageResp | null>(null)
+  const [runtime, setRuntime] = useState<OpsRuntimeResp | null>(null)
+  const [configData, setConfigData] = useState<OpsConfigResp | null>(null)
+  const [logsData, setLogsData] = useState<OpsLogsResp | null>(null)
+
+  const [endpointSearch, setEndpointSearch] = useState('')
+  const [logJob, setLogJob] = useState('all')
+  const [logLevel, setLogLevel] = useState('all')
+  const [logQuery, setLogQuery] = useState('')
+
+  const fetchActiveTab = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      if (tab === 'overview') {
+        const res = await opsApi.getOverview({
+          env,
+          range,
+          step,
+          method: methodFilter || undefined,
+          status: statusFilter || undefined,
+          latency: latencyMode,
+          cpuMode,
+          compare,
+        })
+        setOverview(res)
+      } else if (tab === 'endpoints') {
+        setEndpoints(await opsApi.getEndpoints(env, range))
+      } else if (tab === 'storage') {
+        setStorage(await opsApi.getStorage(env, range, step))
+      } else if (tab === 'runtime') {
+        setRuntime(await opsApi.getRuntime(env, range, step))
+      } else if (tab === 'config') {
+        setConfigData(await opsApi.getConfig(env))
+      } else if (tab === 'logs') {
+        setLogsData(await opsApi.getLogs({ env, range, job: logJob, level: logLevel, q: logQuery }))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载观测数据失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [tab, env, range, step, methodFilter, statusFilter, latencyMode, cpuMode, compare, logJob, logLevel, logQuery])
+
+  useEffect(() => {
+    void fetchActiveTab()
+  }, [fetchActiveTab])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void fetchActiveTab()
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [fetchActiveTab])
+
+  const activeFilterCount = (methodFilter ? 1 : 0) + (statusFilter ? 1 : 0) + (compare !== 'none' ? 1 : 0)
+
+  const handleResetFilters = () => {
+    setMethodFilter('')
+    setStatusFilter('')
+    setStep('auto')
+    setCompare('none')
+  }
+
+  const cycleRange = (dir: -1 | 1) => {
+    const idx = RANGE_OPTIONS.findIndex((r) => r.value === range)
+    const next = Math.min(RANGE_OPTIONS.length - 1, Math.max(0, idx + dir))
+    setRange(RANGE_OPTIONS[next].value)
+  }
+
+  const filteredEndpoints = useMemo(() => {
+    const list = endpoints?.items ?? []
+    const q = endpointSearch.trim().toLowerCase()
+    if (!q) return list
+    return list.filter(
+      (r) => r.path.toLowerCase().includes(q) || r.method.toLowerCase().includes(q),
+    )
+  }, [endpoints, endpointSearch])
+
+  return (
+    <div className="min-h-[calc(100vh-3.5rem)] bg-[#F5F6F8] text-slate-900">
+      {/* Argos-style Top Context & Sub-Tab Strip */}
+      <div className="sticky top-14 z-30 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 sm:px-6">
+          {/* Left: Service Badge + Horizontal Sub-Tabs */}
+          <div className="flex items-center gap-4 overflow-x-auto no-scrollbar">
+            <div className="hidden lg:flex items-center gap-2 py-2.5 pr-2 border-r border-slate-200 shrink-0">
+              <span className="text-sm font-bold text-slate-900 tracking-tight">观测诊断</span>
+              <span className="font-mono text-xs font-semibold text-slate-600">bytebid.api</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                  env === 'prod'
+                    ? 'bg-[#1664FF] text-white'
+                    : 'bg-amber-500 text-white'
+                }`}
+              >
+                {env === 'prod' ? 'Online' : 'BOE'}
+              </span>
+            </div>
+
+            <nav className="flex items-center gap-1">
+              {SUB_TABS.map((item) => {
+                const active = tab === item.key
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setTab(item.key)}
+                    className={`relative whitespace-nowrap px-3 py-3 text-[13px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'font-semibold text-[#1664FF]'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#1664FF]" />
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+
+          {/* Right: Env Selector + Time Window Picker + Refresh */}
+          <div className="flex items-center gap-2 py-2 shrink-0">
+            <select
+              value={env}
+              onChange={(e) => setEnv(e.target.value as 'prod' | 'boe')}
+              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none cursor-pointer"
+            >
+              <option value="prod">China-North (Prod)</option>
+              <option value="boe">BOE-Offline (Test)</option>
+            </select>
+
+            <div className="inline-flex h-7 items-center rounded border border-slate-200 bg-white text-xs text-slate-700">
+              <button
+                type="button"
+                onClick={() => cycleRange(1)}
+                title="扩大时间窗"
+                className="flex h-full items-center px-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-r border-slate-200"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="inline-flex items-center gap-1 px-2">
+                <Clock className="h-3 w-3 text-slate-400" />
+                <select
+                  value={range}
+                  onChange={(e) => setRange(e.target.value)}
+                  className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                >
+                  {RANGE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <button
+                type="button"
+                onClick={() => cycleRange(-1)}
+                title="缩小时间窗"
+                className="flex h-full items-center px-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-700 border-l border-slate-200"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void fetchActiveTab()}
+              title="立即刷新"
+              className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#1664FF] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#1664FF]' : ''}`} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Container */}
+      <div className="mx-auto max-w-[1600px] px-3 sm:px-6 pt-4 pb-16 space-y-3.5">
+        {error && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+            观测接口拉取异常：{error}
+          </div>
+        )}
+
+        {/* ==================== TAB 1: OVERVIEW (1:1 Argos Layout) ==================== */}
+        {tab === 'overview' && (
+          <>
+            {/* Filter Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={methodFilter}
+                  onChange={(e) => setMethodFilter(e.target.value)}
+                  className="h-8 min-w-[170px] rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none"
+                >
+                  <option value="">method 请选择</option>
+                  {(overview?.meta.methods ?? []).map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="h-8 min-w-[130px] rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 hover:border-slate-300 focus:border-[#1664FF] focus:outline-none"
+                >
+                  <option value="">status 请选择</option>
+                  <option value="2xx">2xx 成功</option>
+                  <option value="4xx">4xx 客户端错误</option>
+                  <option value="5xx">5xx 服务端错误</option>
+                </select>
+
+                <span className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-600">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <span className="tabular-nums font-medium">{activeFilterCount}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900 cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  重置
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="text-slate-500">降采样</span>
+                  <span title="按时间间隔对时序采样点进行降采样聚合" className="text-slate-400 cursor-help">
+                    <HelpCircle className="h-3.5 w-3.5" />
+                  </span>
+                  <select
+                    value={step}
+                    onChange={(e) => setStep(e.target.value)}
+                    className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-[#1664FF] focus:outline-none"
+                  >
+                    {STEP_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="text-slate-500">环比</span>
+                  <select
+                    value={compare}
+                    onChange={(e) => setCompare(e.target.value as 'none' | '1h' | '1d')}
+                    className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-[#1664FF] focus:outline-none"
+                  >
+                    {COMPARE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {/* AI Inspection Collapsible Bar + Bottom-Right Assistant Shell */}
+            <AiInspectBar anomalies={overview?.anomalies ?? []} />
+
+            {/* 3 Summary Cards: Alerts / SLIs / Events (Exact Argos Layout) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {/* Card 1: Alerts */}
+              <div className="rounded-lg border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                    <Bell className="h-4 w-4 text-slate-600" />
+                    <span>报警</span>
+                  </div>
+                  <MoreVertical className="h-3.5 w-3.5 text-slate-400" />
+                </div>
+                <div className="mt-3">
+                  {overview && overview.alerts.firingCount > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-baseline gap-2">
+                        <span className="tabular-nums text-xl font-bold text-[#F53F3F]">
+                          {overview.alerts.firingCount}
+                        </span>
+                        <span className="text-xs text-rose-600 font-medium">条告警触发中</span>
+                      </div>
+                      <div className="truncate text-[11px] text-slate-500">
+                        {overview.alerts.items[0]?.name} · {overview.alerts.items[0]?.summary}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500 py-1">服务暂无报警</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 2: SLIs */}
+              <div
+                onClick={() => setSliModalOpen((v) => !v)}
+                className="rounded-lg border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                    <Gauge className="h-4 w-4 text-slate-600" />
+                    <span>SLIs</span>
+                  </div>
+                  <span className="text-[11px] text-[#1664FF] font-medium">
+                    {sliModalOpen ? '收起明细' : '查看明细'}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs">
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-[#F53F3F]">
+                      {overview?.slis.budgetBreached ?? 0}
+                    </strong>
+                    <span className="text-slate-600">超出错误预算</span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-amber-500">
+                      {overview?.slis.alerting ?? 0}
+                    </strong>
+                    <span className="text-slate-600">触发报警</span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-slate-800">
+                      {overview?.slis.healthy ?? 0}
+                    </strong>
+                    <span className="text-slate-600">达标正常</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Card 3: Events (Apollo TCC + Restart + Alerts) */}
+              <div
+                onClick={() => setEventsModalOpen((v) => !v)}
+                className="rounded-lg border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                    <FileText className="h-4 w-4 text-slate-600" />
+                    <span>事件</span>
+                  </div>
+                  <span className="text-[11px] text-[#1664FF] font-medium">
+                    {eventsModalOpen ? '收起时间线' : '变更记录'}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs">
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-slate-900">
+                      {overview?.events.apolloCount ?? 0}
+                    </strong>
+                    <span className="text-slate-600">Apollo(TCC)</span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-slate-900">
+                      {overview?.events.restartCount ?? 0}
+                    </strong>
+                    <span className="text-slate-600">进程重启</span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <strong className="tabular-nums text-xl font-bold text-slate-900">
+                      {overview?.events.alertCount ?? 0}
+                    </strong>
+                    <span className="text-slate-600">告警</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Expandable SLI Details Panel */}
+            {sliModalOpen && overview && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-lg border border-blue-100 bg-white p-3.5 text-xs">
+                {overview.slis.items.map((item) => (
+                  <div
+                    key={item.name}
+                    className="rounded-md border border-slate-100 bg-slate-50/70 p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800">{item.name}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          item.status === 'ok'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : item.status === 'breach'
+                              ? 'bg-rose-50 text-rose-600'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {item.status === 'ok' ? '达标' : item.status === 'breach' ? '超预算' : '告警'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="tabular-nums text-base font-bold text-slate-900">{item.current}</span>
+                      <span className="text-[11px] text-slate-400">SLO {item.target}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">{item.detail}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Expandable Events Timeline */}
+            {eventsModalOpen && overview && (
+              <div className="rounded-lg border border-blue-100 bg-white p-3.5 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">近期运维与配置变更事件</span>
+                  <button
+                    type="button"
+                    onClick={() => setTab('config')}
+                    className="text-[11px] font-medium text-[#1664FF] hover:underline"
+                  >
+                    前往配置变更详情 →
+                  </button>
+                </div>
+                {overview.events.items.length === 0 ? (
+                  <div className="py-3 text-center text-slate-400">暂无近期事件</div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {overview.events.items.slice(0, 8).map((ev) => (
+                      <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#1664FF]">
+                            {ev.tag}
+                          </span>
+                          <span className="font-semibold text-slate-800 truncate">{ev.title}</span>
+                          <span className="text-slate-500 truncate">{ev.desc}</span>
+                        </div>
+                        <span className="shrink-0 tabular-nums text-[11px] text-slate-400">
+                          {ev.operator} · {formatDateTime(ev.ts)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Golden Signals Section Header */}
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => setGoldenOpen((v) => !v)}
+                className="inline-flex items-center gap-2 text-[13px] font-bold text-slate-800 hover:text-[#1664FF] cursor-pointer"
+              >
+                <span className="h-3.5 w-1 rounded-full bg-[#1664FF]" />
+                <span>黄金指标</span>
+                {goldenOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                )}
+              </button>
+              <span className="text-[11px] text-slate-400 tabular-nums">
+                采集目标：{overview ? `${overview.meta.targetsUp} / ${overview.meta.targetsTotal} UP` : '—'} · 步长 {overview?.meta.stepSec ?? 30}s
+              </span>
+            </div>
+
+            {goldenOpen && (
+              <>
+                {/* 2x2 Golden Signal Charts */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  <ArgosChartCard
+                    title="服务级别-可用性"
+                    description="非 5xx 响应占比（红色虚线为 99.90% SLO 基准线）"
+                    data={overview?.golden.availability}
+                    loading={loading}
+                    height={210}
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title="服务 QPS"
+                    description="Go Hertz 业务入口总请求吞吐量（已剔除观测与心跳自采样）"
+                    data={overview?.golden.qps}
+                    loading={loading}
+                    height={210}
+                    badgeDot={(overview?.anomalies.some((a) => a.category === '流量异常')) ?? false}
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title="服务延迟"
+                    description="基于 Prometheus Histogram 实时计算的接口尾延迟分位数"
+                    data={overview?.golden.latency}
+                    loading={loading}
+                    height={210}
+                    selectValue={latencyMode}
+                    selectOptions={[
+                      { value: 'p99', label: 'weighted_p99' },
+                      { value: 'p95', label: 'weighted_p95' },
+                      { value: 'p50', label: 'weighted_p50' },
+                    ]}
+                    onSelectChange={(v) => setLatencyMode(v as 'p50' | 'p95' | 'p99')}
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title={
+                      overview?.meta.breakdownMode === 'top_routes'
+                        ? '核心接口 QPS 分布（当前无失败请求）'
+                        : '调用异常失败 QPS'
+                    }
+                    description={
+                      overview?.meta.breakdownMode === 'top_routes'
+                        ? '当前时间窗无 4xx/5xx 失败请求，自动展示 Top 5 业务接口实时吞吐明细'
+                        : '按接口与状态码拆分的 4xx / 5xx 失败请求速率'
+                    }
+                    data={overview?.golden.downstreamErrors}
+                    loading={loading}
+                    height={165}
+                    showStatsTable
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+                </div>
+
+                {/* Bottom Row: 4 Compact System & Runtime Charts (Exact match to screenshot 2 bottom row!) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                  <ArgosChartCard
+                    title="错误日志数"
+                    description="来自 Loki 实时聚合的后端与网关 Error / 5xx 日志计数"
+                    data={overview?.system.errorLogs}
+                    loading={loading}
+                    height={145}
+                    compact
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title="CPU 使用率"
+                    description="业务节点 (118.145.147.65) 或 Go 进程实时 CPU 占用"
+                    data={overview?.system.cpu}
+                    loading={loading}
+                    height={145}
+                    compact
+                    selectValue={cpuMode}
+                    selectOptions={[
+                      { value: 'avg', label: 'avg' },
+                      { value: 'max', label: 'max' },
+                      { value: 'process', label: 'go_proc' },
+                    ]}
+                    onSelectChange={(v) => setCpuMode(v as 'avg' | 'max' | 'process')}
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title="内存使用率"
+                    description="业务节点 (118.145.147.65) 实时物理内存占用百分比"
+                    data={overview?.system.memory}
+                    loading={loading}
+                    height={145}
+                    compact
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+
+                  <ArgosChartCard
+                    title="Panic & 进程退出"
+                    description="检测进程启动时间变化（重启/异常退出）与 5xx 突发"
+                    data={overview?.system.panicRestart}
+                    loading={loading}
+                    height={145}
+                    compact
+                    onRefresh={() => void fetchActiveTab()}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* ==================== TAB 2: ENDPOINTS ==================== */}
+        {tab === 'endpoints' && (
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">接口维度观测明细（{filteredEndpoints.length}）</h2>
+                <p className="text-xs text-slate-500">点击任意接口行可自动带入筛选条件返回「概览」查看专属曲线</p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={endpointSearch}
+                  onChange={(e) => setEndpointSearch(e.target.value)}
+                  placeholder="搜索接口路径或 Method..."
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs focus:border-[#1664FF] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Method</th>
+                    <th className="px-3 py-2.5 font-medium">接口路径</th>
+                    <th className="px-3 py-2.5 font-medium text-right">QPS</th>
+                    <th className="px-3 py-2.5 font-medium text-right">可用性</th>
+                    <th className="px-3 py-2.5 font-medium text-right">P50</th>
+                    <th className="px-3 py-2.5 font-medium text-right">P95</th>
+                    <th className="px-3 py-2.5 font-medium text-right">P99</th>
+                    <th className="px-4 py-2.5 font-medium text-right">4xx / 5xx QPS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredEndpoints.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-10 text-center text-slate-400">
+                        {loading ? '正在拉取接口指标...' : '当前时间窗内暂无接口请求记录'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEndpoints.map((row) => (
+                      <tr
+                        key={`${row.method}-${row.path}`}
+                        onClick={() => {
+                          setMethodFilter(row.path)
+                          setTab('overview')
+                        }}
+                        className="cursor-pointer hover:bg-blue-50/40 transition-colors"
+                      >
+                        <td className="px-4 py-2.5">
+                          <span
+                            className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              row.method === 'GET'
+                                ? 'bg-blue-50 text-[#1664FF]'
+                                : row.method === 'POST'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : row.method === 'PUT'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-rose-50 text-rose-600'
+                            }`}
+                          >
+                            {row.method}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-medium text-slate-800">{row.path}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-900">
+                          {row.qps.toFixed(3)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          <span className={row.availability < 99.9 ? 'font-bold text-rose-600' : 'text-emerald-600 font-medium'}>
+                            {row.availability.toFixed(2)}%
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{row.p50Ms.toFixed(1)} ms</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{row.p95Ms.toFixed(1)} ms</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-800">{row.p99Ms.toFixed(1)} ms</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-500">
+                          {row.err4xxQps.toFixed(3)} /{' '}
+                          <span className={row.err5xxQps > 0 ? 'font-bold text-rose-600' : ''}>
+                            {row.err5xxQps.toFixed(3)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 3: STORAGE (MySQL + Redis) ==================== */}
+        {tab === 'storage' && (
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                { label: 'MySQL 实时 QPS', val: `${(storage?.summary.mysqlQps ?? 0).toFixed(1)} qps`, sub: `连接数 ${Math.round(storage?.summary.mysqlConns ?? 0)} · 慢查询 ${Math.round(storage?.summary.slowQueries ?? 0)}` },
+                { label: 'Redis 命令吞吐', val: `${(storage?.summary.redisOps ?? 0).toFixed(1)} ops/s`, sub: `客户端连接 ${Math.round(storage?.summary.redisClients ?? 0)}` },
+                { label: 'Redis 内存占用', val: `${(storage?.summary.redisMemMb ?? 0).toFixed(1)} MB`, sub: 'noeviction + AOF 持久化' },
+                { label: 'Lua 竞价 P99 / Stream 积压', val: `${(storage?.summary.luaP99Ms ?? 0).toFixed(2)} ms`, sub: `待落库积压 ${Math.round(storage?.summary.streamPending ?? 0)} 条` },
+              ].map((card) => (
+                <div key={card.label} className="rounded-lg border border-slate-200 bg-white p-3.5">
+                  <div className="text-xs text-slate-500">{card.label}</div>
+                  <div className="mt-1 tabular-nums text-lg font-bold text-slate-900">{card.val}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">{card.sub}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              <ArgosChartCard title="MySQL 查询 QPS" data={storage?.charts.mysqlQps} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="MySQL 活跃连接数" data={storage?.charts.mysqlConns} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="Redis 命令吞吐 (ops/s)" data={storage?.charts.redisOps} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="Redis 内存使用 (MB)" data={storage?.charts.redisMem} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="竞价 Lua 原子脚本 P99 耗时" data={storage?.charts.luaP99} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="Redis Stream 竞价落库积压" data={storage?.charts.streamLag} loading={loading} onRefresh={() => void fetchActiveTab()} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 4: RUNTIME (Go + WS) ==================== */}
+        {tab === 'runtime' && (
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                { label: 'Go Goroutines', val: `${Math.round(runtime?.summary.goroutines ?? 0)}`, sub: `运行中进程 ${runtime?.job ?? '—'}` },
+                { label: 'Heap / RSS 内存', val: `${(runtime?.summary.heapMb ?? 0).toFixed(1)} MB`, sub: `常驻 RSS ${(runtime?.summary.rssMb ?? 0).toFixed(1)} MB` },
+                { label: 'WebSocket 活跃连接', val: `${Math.round(runtime?.summary.wsConns ?? 0)}`, sub: `打开 FD ${Math.round(runtime?.summary.openFds ?? 0)}` },
+                { label: '进程连续运行时长', val: formatUptime(runtime?.summary.uptimeSec ?? 0), sub: `GC P75 停顿 ${(runtime?.summary.gcMs ?? 0).toFixed(2)} ms` },
+              ].map((card) => (
+                <div key={card.label} className="rounded-lg border border-slate-200 bg-white p-3.5">
+                  <div className="text-xs text-slate-500">{card.label}</div>
+                  <div className="mt-1 tabular-nums text-lg font-bold text-slate-900">{card.val}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">{card.sub}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              <ArgosChartCard title="Goroutine 协程数" data={runtime?.charts.goroutines} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="Go Heap 堆内存 (MB)" data={runtime?.charts.heapMb} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="Go GC 停顿耗时 (P75)" data={runtime?.charts.gcMs} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="WebSocket 实时长连接数" data={runtime?.charts.wsConns} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="进程 RSS 内存 (MB)" data={runtime?.charts.rssMb} loading={loading} onRefresh={() => void fetchActiveTab()} />
+              <ArgosChartCard title="进程打开文件描述符 (FD)" data={runtime?.charts.openFds} loading={loading} onRefresh={() => void fetchActiveTab()} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 5: CONFIG (Apollo / TCC) ==================== */}
+        {tab === 'config' && (
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-[#1664FF]" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Apollo 配置中心 · AppID: {configData?.appId ?? 'bytebid'}（集群：{env}）
+                  </h2>
+                  <p className="text-xs text-slate-500">所有敏感密钥字段均在后端自动脱敏后展示，修改请前往 Apollo Portal</p>
+                </div>
+              </div>
+              {configData?.portalUrl && (
+                <a
+                  href={configData.portalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#1664FF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  打开 Apollo Portal
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              {(configData?.namespaces ?? []).map((ns) => (
+                <div key={ns.namespace} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+                    <span className="font-mono font-bold text-slate-800">{ns.namespace}</span>
+                    <span className="text-slate-500">{ns.itemCount} 个配置项</span>
+                  </div>
+                  {ns.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400">该命名空间暂未发布配置项</div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 text-xs">
+                      {ns.items.map((it) => (
+                        <div key={it.key} className="flex items-center justify-between gap-3 px-4 py-2">
+                          <span className="font-mono font-medium text-slate-700">{it.key}</span>
+                          <span className="font-mono text-slate-500 truncate max-w-[60%]" title={it.value}>
+                            {it.value || <em className="text-slate-300">(空)</em>}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800">
+                Apollo 发布变更历史（{configData?.releases.length ?? 0}）
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {(configData?.releases ?? []).length === 0 ? (
+                  <div className="py-8 text-center text-slate-400">暂无配置发布历史</div>
+                ) : (
+                  (configData?.releases ?? []).map((rel) => (
+                    <div key={rel.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1664FF]">
+                            {rel.namespace}
+                          </span>
+                          <span className="font-semibold text-slate-800">{rel.name}</span>
+                        </div>
+                        {rel.comment && <div className="text-[11px] text-slate-500">{rel.comment}</div>}
+                      </div>
+                      <div className="text-right text-[11px] text-slate-400 tabular-nums">
+                        <div>{rel.operator} · {rel.cluster}</div>
+                        <div>{formatDateTime(rel.ts)}</div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 6: LOGS (Loki) ==================== */}
+        {tab === 'logs' && (
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={logJob}
+                  onChange={(e) => setLogJob(e.target.value)}
+                  className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+                >
+                  <option value="all">全部来源</option>
+                  <option value="auction-backend">auction-backend</option>
+                  <option value="nginx">nginx</option>
+                </select>
+                <select
+                  value={logLevel}
+                  onChange={(e) => setLogLevel(e.target.value)}
+                  className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+                >
+                  <option value="all">全部级别</option>
+                  <option value="error">仅 Error / 5xx</option>
+                  <option value="warn">Warn 及以上</option>
+                </select>
+                <div className="relative w-60">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={logQuery}
+                    onChange={(e) => setLogQuery(e.target.value)}
+                    placeholder="过滤关键词..."
+                    className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs focus:border-[#1664FF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+              <span className="font-mono text-[11px] text-slate-400 truncate max-w-md">
+                {logsData?.query}
+              </span>
+            </div>
+
+            <div className="max-h-[560px] overflow-y-auto divide-y divide-slate-100 font-mono text-[11px]">
+              {(logsData?.items ?? []).length === 0 ? (
+                <div className="py-12 text-center font-sans text-xs text-slate-400">
+                  {loading ? '正在检索 Loki 日志...' : '当前条件下暂无匹配日志'}
+                </div>
+              ) : (
+                (logsData?.items ?? []).map((entry, idx) => (
+                  <div key={`${entry.ts}-${idx}`} className="flex items-start gap-2.5 px-4 py-2 hover:bg-slate-50">
+                    <span className="shrink-0 tabular-nums text-slate-400">
+                      {formatDateTime(entry.ts)}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        entry.level === 'error'
+                          ? 'bg-rose-50 text-rose-600'
+                          : entry.level === 'warn'
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {entry.level}
+                    </span>
+                    <span className="shrink-0 rounded bg-blue-50/70 px-1.5 py-0.5 text-[10px] text-[#1664FF]">
+                      {entry.job}
+                    </span>
+                    <span className="min-w-0 break-all text-slate-700">{entry.line}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
