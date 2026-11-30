@@ -221,20 +221,20 @@ export function TopNavBar() {
                 type="button"
                 onClick={toggleOpsTheme}
                 title={isOpsDark ? '切换为浅色主题' : '切换为暗黑主题'}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                   isOpsDark
                     ? 'border-slate-700 bg-slate-900 text-amber-300 hover:border-slate-600 hover:bg-slate-800'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'
                 }`}
               >
                 {isOpsDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                <span className="hidden sm:inline">{isOpsDark ? '浅色' : '暗色'}</span>
+                <span className="hidden lg:inline">{isOpsDark ? '浅色' : '暗色'}</span>
               </button>
               <a
                 href="http://43.139.223.137:3000"
                 target="_blank"
                 rel="noreferrer"
-                className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex md:hidden lg:inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
                   isOpsDark
                     ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'
@@ -247,7 +247,7 @@ export function TopNavBar() {
                 href="http://118.145.147.65:8070"
                 target="_blank"
                 rel="noreferrer"
-                className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex md:hidden lg:inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
                   isOpsDark
                     ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-[#1664FF]'

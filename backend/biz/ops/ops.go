@@ -76,6 +76,7 @@ type Options struct {
 	ApolloConfigURL string
 	ApolloAdminURL  string
 	ApolloPortalURL string
+	LoadgenURL      string
 }
 
 type Handler struct {
@@ -105,6 +106,9 @@ func RegisterRoutes(h *server.Hertz, opts Options) {
 	if opts.ApolloPortalURL == "" {
 		opts.ApolloPortalURL = "http://118.145.147.65:8070"
 	}
+	if opts.LoadgenURL == "" {
+		opts.LoadgenURL = "http://10.10.0.2:9095"
+	}
 
 	hd := &Handler{
 		opts:       opts,
@@ -119,6 +123,11 @@ func RegisterRoutes(h *server.Hertz, opts Options) {
 	g.GET("/nodes", hd.handleNodes)
 	g.GET("/config", hd.handleConfig)
 	g.GET("/logs", hd.handleLogs)
+	g.GET("/loadtest/status", hd.GetLoadtestStatus)
+	g.POST("/loadtest/run", hd.RunLoadtest)
+	g.POST("/loadtest/stop", hd.StopLoadtest)
+	g.GET("/loadtest/metrics", hd.GetLoadtestMetrics)
+	g.DELETE("/loadtest/history", hd.ClearLoadtestHistory)
 }
 
 // ---------- DTOs ----------
@@ -271,6 +280,8 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 
 	step := 0
 	switch stepStr {
+	case "5s":
+		step = 5
 	case "15s":
 		step = 15
 	case "30s":
@@ -282,7 +293,7 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 	default:
 		switch {
 		case dur <= 15*time.Minute:
-			step = 15
+			step = 5
 		case dur <= 1*time.Hour:
 			step = 30
 		case dur <= 6*time.Hour:
@@ -290,6 +301,10 @@ func resolveWindow(rangeStr, stepStr string) (time.Time, time.Time, int) {
 		default:
 			step = 600
 		}
+	}
+	// Guard against excessive points (>720) on long ranges like 6h/24h
+	if minStep := int(dur.Seconds()) / 720; minStep > step {
+		step = minStep
 	}
 	return start, now, step
 }
@@ -838,7 +853,11 @@ func (h *Handler) handleOverview(ctx context.Context, c *app.RequestContext) {
 	cmpName := compareLabel(compare)
 
 	start, end, step := resolveWindow(rangeStr, stepStr)
-	rateWin := fmt.Sprintf("%ds", maxInt(step*2, 60))
+	rateSec := step * 2
+	if step <= 15 {
+		rateSec = maxInt(step*3, 20)
+	}
+	rateWin := fmt.Sprintf("%ds", rateSec)
 	matcher := buildMatcher(job, methodFilter, statusFilter)
 	errMatcher := buildMatcher(job, methodFilter, "5xx")
 	latMatcher := buildMatcher(job, methodFilter, "")

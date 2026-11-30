@@ -256,6 +256,76 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T
 }
 
+
+export interface ReconcileCheck {
+  key: string
+  name: string
+  passed: boolean
+  detail: string
+}
+
+export interface ReconcileReport {
+  passed: boolean
+  checkedAt: number
+  durationMs: number
+  streamPending: number
+  streamLag: number
+  checkedAuctions: number
+  totalBids: number
+  totalOrders: number
+  checks: ReconcileCheck[]
+}
+
+export interface LoadtestSummary {
+  totalReqs: number
+  rps: number
+  failedRate: number
+  avgMs: number
+  p50Ms: number
+  p95Ms: number
+  p99Ms: number
+  maxMs: number
+  dataReceivedKB: number
+  checksPassRate: number
+  server5xxRate?: number
+  slaPass?: boolean
+  droppedIterations?: number
+  slaReasons?: string[]
+}
+
+export interface LoadtestMetricsResp {
+  env: string
+  range: number
+  step: number
+  qpsSeries: OpsSeries[]
+  latencySeries: OpsSeries[]
+}
+
+export interface LoadtestRunRecord {
+  id: string
+  env: string
+  targetBase: string
+  scenario: string
+  mode?: 'constant' | 'ramp'
+  label: string
+  tag?: string
+  vus: number
+  targetRps?: number
+  durationSec: number
+  startedAt: number
+  finishedAt?: number
+  status: 'running' | 'completed' | 'stopped' | 'failed'
+  summary?: LoadtestSummary
+  reconcile?: ReconcileReport | null
+  error?: string
+}
+
+export interface LoadtestStatusResp {
+  current: LoadtestRunRecord | null
+  logs: string[]
+  history: LoadtestRunRecord[]
+}
+
 export const opsApi = {
   getOverview: (params: {
     env: 'prod' | 'boe'
@@ -301,5 +371,45 @@ export const opsApi = {
     if (params.level && params.level !== 'all') qs.set('level', params.level)
     if (params.q?.trim()) qs.set('q', params.q.trim())
     return fetchJson<OpsLogsResp>(`/api/v1/ops/logs?${qs.toString()}`)
+  },
+
+  getLoadtestStatus: () => fetchJson<LoadtestStatusResp>('/api/v1/ops/loadtest/status'),
+
+  getLoadtestMetrics: (range: '5m' | '10m' | '15m' | '30m' = '10m') =>
+    fetchJson<LoadtestMetricsResp>(`/api/v1/ops/loadtest/metrics?range=${range}`),
+
+  runLoadtest: async (payload: {
+    env: 'boe'
+    scenario: string
+    mode?: 'constant' | 'ramp'
+    vus?: number
+    targetRps: number
+    durationSec: number
+    tag?: string
+  }) => {
+    const res = await fetch('/api/v1/ops/loadtest/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `启动压测失败 (${res.status})`)
+    return data as LoadtestRunRecord
+  },
+
+  stopLoadtest: async () => {
+    const res = await fetch('/api/v1/ops/loadtest/stop', { method: 'POST' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `停止压测失败 (${res.status})`)
+    return data
+  },
+
+  reconcileBOE: () => fetchJson<ReconcileReport>('/api/v1/demo/reconcile'),
+
+  clearLoadtestHistory: async () => {
+    const res = await fetch('/api/v1/ops/loadtest/history', { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `清空压测历史失败 (${res.status})`)
+    return data
   },
 }

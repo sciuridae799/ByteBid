@@ -12,7 +12,6 @@ import (
 type Config struct {
 	Env           string `yaml:"env"`             // prod | boe
 	AutoSeed      bool   `yaml:"auto_seed"`       // true for boe, false for prod
-	LabTargetBase string `yaml:"lab_target_base"` // e.g. http://118.145.147.65 or http://118.145.147.65:8000
 
 	Server struct {
 		Host        string `yaml:"host"`
@@ -66,13 +65,6 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.JWT.ExpireHours <= 0 {
 		cfg.JWT.ExpireHours = 24
-	}
-	if cfg.LabTargetBase == "" {
-		if cfg.Env == "boe" {
-			cfg.LabTargetBase = "http://118.145.147.65:8000"
-		} else {
-			cfg.LabTargetBase = "http://118.145.147.65"
-		}
 	}
 
 	// Environment variable overrides

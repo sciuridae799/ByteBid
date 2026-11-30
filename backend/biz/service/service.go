@@ -771,6 +771,9 @@ func (s *AuctionService) CreateUser(ctx context.Context, req *usrpb.CreateUserRe
 }
 
 func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SimpleResp, error) {
+	if !s.autoSeed {
+		return nil, errno.ErrForbidden
+	}
 	s.StopBot()
 	products, templates, auctions, bids, orders, users := buildSeedData()
 	if err := s.repo.TruncateAndSeed(ctx, products, templates, auctions, bids, orders, users); err != nil {

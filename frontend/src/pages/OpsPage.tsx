@@ -32,8 +32,10 @@ import { ArgosChartCard } from '@/components/ops/ArgosChartCard'
 import { AiInspectBar } from '@/components/ops/AiInspectBar'
 import { formatDateTime } from '@/utils/format'
 import { useOpsThemeStore } from '@/stores/useOpsThemeStore'
+import { OpsLoadtestPanel } from '@/components/ops/OpsLoadtestPanel'
+import { OpsToolsPanel } from '@/components/ops/OpsToolsPanel'
 
-type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs'
+type OpsTab = 'overview' | 'endpoints' | 'storage' | 'runtime' | 'nodes' | 'config' | 'logs' | 'loadtest' | 'tools'
 
 const SUB_TABS: { key: OpsTab; label: string }[] = [
   { key: 'overview', label: '概览' },
@@ -43,6 +45,8 @@ const SUB_TABS: { key: OpsTab; label: string }[] = [
   { key: 'nodes', label: '节点' },
   { key: 'config', label: '配置' },
   { key: 'logs', label: '日志' },
+  { key: 'loadtest', label: '压测' },
+  { key: 'tools', label: '工具' },
 ]
 
 const RANGE_OPTIONS = [
@@ -54,6 +58,7 @@ const RANGE_OPTIONS = [
 
 const STEP_OPTIONS = [
   { value: 'auto', label: 'Auto' },
+  { value: '5s', label: '5s' },
   { value: '15s', label: '15s' },
   { value: '60s', label: '1m' },
   { value: '300s', label: '5m' },
@@ -110,6 +115,7 @@ export function OpsPage() {
   const [logQuery, setLogQuery] = useState('')
 
   const fetchActiveTab = useCallback(async () => {
+    if (tab === 'tools' || tab === 'loadtest') return
     setLoading(true)
     setError(null)
     try {
@@ -164,6 +170,7 @@ export function OpsPage() {
     setStep('auto')
     setCompare('none')
   }
+
 
   const cycleRange = (dir: -1 | 1) => {
     const idx = RANGE_OPTIONS.findIndex((r) => r.value === range)
@@ -1159,6 +1166,12 @@ export function OpsPage() {
             </div>
           </div>
         )}
+
+        {/* ==================== 8. 压测（BytePTS · 仅 BOE） ==================== */}
+        {tab === 'loadtest' && <OpsLoadtestPanel env={env} />}
+
+        {/* ==================== 9. 工具（仅 BOE 运维动作） ==================== */}
+        {tab === 'tools' && <OpsToolsPanel env={env} />}
       </div>
     </div>
   )

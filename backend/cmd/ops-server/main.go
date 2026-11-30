@@ -30,6 +30,7 @@ func main() {
 		ApolloConfigURL: envOr("OPS_APOLLO_CONFIG_URL", "http://10.10.0.1:8085/apollo-config"),
 		ApolloAdminURL:  envOr("OPS_APOLLO_ADMIN_URL", "http://10.10.0.1:8085/apollo-admin"),
 		ApolloPortalURL: envOr("OPS_APOLLO_PORTAL_URL", "http://118.145.147.65:8070"),
+		LoadgenURL:      envOr("OPS_LOADGEN_URL", "http://10.10.0.2:9095"),
 	})
 
 	h.GET("/healthz", func(ctx context.Context, c *app.RequestContext) {
