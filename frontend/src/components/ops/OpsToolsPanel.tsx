@@ -267,7 +267,7 @@ export function OpsToolsPanel({ env, onJumpOverview }: Props) {
                     className={`rounded-lg border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer disabled:opacity-60 ${
                       active
                         ? 'border-[#1664FF] bg-blue-50/70 font-semibold text-[#1664FF]'
-                        : 'border-slate-200 bg-slate-50/40 text-slate-700 hover:border-slate-300'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
                     }`}
                   >
                     <div className="truncate">{s.label}</div>
@@ -463,7 +463,7 @@ export function OpsToolsPanel({ env, onJumpOverview }: Props) {
                       {r.summary ? r.summary.totalReqs.toLocaleString() : '—'}
                     </td>
                     <td className="px-4 py-2 text-right text-emerald-600">
-                      {r.summary ? `${(r.summary.checksPassRate * 100).toFixed(1)}%` : '—'}
+                      {r.summary ? `${(r.summary.checksPassRate <= 1 ? r.summary.checksPassRate * 100 : r.summary.checksPassRate).toFixed(1)}%` : '—'}
                     </td>
                   </tr>
                 ))}
