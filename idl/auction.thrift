@@ -47,6 +47,7 @@ struct AuctionSession {
     14: optional string endReason
     15: required i32 extendedCount
     16: required i64 version
+    17: optional i32 proxyBidCount
 }
 
 struct RuleTemplate {

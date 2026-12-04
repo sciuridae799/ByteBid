@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"bytebid/backend/biz/mw"
 	apipb "bytebid/backend/biz/model/bytebid/api"
 	aucpb "bytebid/backend/biz/model/bytebid/auction"
 	bidpb "bytebid/backend/biz/model/bytebid/bid"
 	ordpb "bytebid/backend/biz/model/bytebid/order"
 	usrpb "bytebid/backend/biz/model/bytebid/user"
+	"bytebid/backend/biz/mw"
 	"bytebid/backend/biz/service"
 	"bytebid/backend/pkg/errno"
 
@@ -365,6 +365,54 @@ func CreateUser(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	resp, err := svc.CreateUser(ctx, &req)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+// SetProxyBid .
+// @router /api/v1/auctions/:auction_id/proxy-bid [POST]
+func SetProxyBid(ctx context.Context, c *app.RequestContext) {
+	var req bidpb.SetProxyBidReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := svc.SetProxyBid(ctx, mw.GetClaims(c), &req)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+// CancelProxyBid .
+// @router /api/v1/auctions/:auction_id/proxy-bid [DELETE]
+func CancelProxyBid(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.AuctionIdReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := svc.CancelProxyBid(ctx, mw.GetClaims(c), req.AuctionID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.JSON(consts.StatusOK, resp)
+}
+
+// GetMyProxyBid .
+// @router /api/v1/auctions/:auction_id/proxy-bid/me [GET]
+func GetMyProxyBid(ctx context.Context, c *app.RequestContext) {
+	var req aucpb.AuctionIdReq
+	if err := c.BindAndValidate(&req); err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := svc.GetMyProxyBid(ctx, mw.GetClaims(c), req.AuctionID)
 	if err != nil {
 		writeErr(c, err)
 		return

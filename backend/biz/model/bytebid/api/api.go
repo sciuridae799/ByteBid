@@ -2287,6 +2287,12 @@ type ByteBidService interface {
 	// Authenticated buyer / owner actions
 	PlaceBid(ctx context.Context, req *bid.PlaceBidReq) (r *bid.PlaceBidResp, err error)
 
+	SetProxyBid(ctx context.Context, req *bid.SetProxyBidReq) (r *bid.SetProxyBidResp, err error)
+
+	CancelProxyBid(ctx context.Context, req *auction.AuctionIdReq) (r *bid.CancelProxyBidResp, err error)
+
+	GetMyProxyBid(ctx context.Context, req *auction.AuctionIdReq) (r *bid.GetMyProxyBidResp, err error)
+
 	PayOrder(ctx context.Context, req *order.PayOrderReq) (r *order.OrderItem, err error)
 	// Merchant Product CRUD (RBAC: MERCHANT)
 	CreateProduct(ctx context.Context, req *auction.CreateProductReq) (r *auction.Product, err error)
@@ -2448,6 +2454,33 @@ func (p *ByteBidServiceClient) PlaceBid(ctx context.Context, req *bid.PlaceBidRe
 	_args.Req = req
 	var _result ByteBidServicePlaceBidResult
 	if err = p.Client_().Call(ctx, "PlaceBid", &_args, &_result); err != nil {
+		return
+	}
+	return _result.GetSuccess(), nil
+}
+func (p *ByteBidServiceClient) SetProxyBid(ctx context.Context, req *bid.SetProxyBidReq) (r *bid.SetProxyBidResp, err error) {
+	var _args ByteBidServiceSetProxyBidArgs
+	_args.Req = req
+	var _result ByteBidServiceSetProxyBidResult
+	if err = p.Client_().Call(ctx, "SetProxyBid", &_args, &_result); err != nil {
+		return
+	}
+	return _result.GetSuccess(), nil
+}
+func (p *ByteBidServiceClient) CancelProxyBid(ctx context.Context, req *auction.AuctionIdReq) (r *bid.CancelProxyBidResp, err error) {
+	var _args ByteBidServiceCancelProxyBidArgs
+	_args.Req = req
+	var _result ByteBidServiceCancelProxyBidResult
+	if err = p.Client_().Call(ctx, "CancelProxyBid", &_args, &_result); err != nil {
+		return
+	}
+	return _result.GetSuccess(), nil
+}
+func (p *ByteBidServiceClient) GetMyProxyBid(ctx context.Context, req *auction.AuctionIdReq) (r *bid.GetMyProxyBidResp, err error) {
+	var _args ByteBidServiceGetMyProxyBidArgs
+	_args.Req = req
+	var _result ByteBidServiceGetMyProxyBidResult
+	if err = p.Client_().Call(ctx, "GetMyProxyBid", &_args, &_result); err != nil {
 		return
 	}
 	return _result.GetSuccess(), nil
@@ -2620,6 +2653,9 @@ func NewByteBidServiceProcessor(handler ByteBidService) *ByteBidServiceProcessor
 	self.AddToProcessorMap("QuickLogin", &byteBidServiceProcessorQuickLogin{handler: handler})
 	self.AddToProcessorMap("GetMe", &byteBidServiceProcessorGetMe{handler: handler})
 	self.AddToProcessorMap("PlaceBid", &byteBidServiceProcessorPlaceBid{handler: handler})
+	self.AddToProcessorMap("SetProxyBid", &byteBidServiceProcessorSetProxyBid{handler: handler})
+	self.AddToProcessorMap("CancelProxyBid", &byteBidServiceProcessorCancelProxyBid{handler: handler})
+	self.AddToProcessorMap("GetMyProxyBid", &byteBidServiceProcessorGetMyProxyBid{handler: handler})
 	self.AddToProcessorMap("PayOrder", &byteBidServiceProcessorPayOrder{handler: handler})
 	self.AddToProcessorMap("CreateProduct", &byteBidServiceProcessorCreateProduct{handler: handler})
 	self.AddToProcessorMap("UpdateProduct", &byteBidServiceProcessorUpdateProduct{handler: handler})
@@ -3214,6 +3250,150 @@ func (p *byteBidServiceProcessorPlaceBid) Process(ctx context.Context, seqId int
 		result.Success = retval
 	}
 	if err2 = oprot.WriteMessageBegin("PlaceBid", thrift.REPLY, seqId); err2 != nil {
+		err = err2
+	}
+	if err2 = result.Write(oprot); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.WriteMessageEnd(); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.Flush(ctx); err == nil && err2 != nil {
+		err = err2
+	}
+	if err != nil {
+		return
+	}
+	return true, err
+}
+
+type byteBidServiceProcessorSetProxyBid struct {
+	handler ByteBidService
+}
+
+func (p *byteBidServiceProcessorSetProxyBid) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
+	args := ByteBidServiceSetProxyBidArgs{}
+	if err = args.Read(iprot); err != nil {
+		iprot.ReadMessageEnd()
+		x := thrift.NewTApplicationException(thrift.PROTOCOL_ERROR, err.Error())
+		oprot.WriteMessageBegin("SetProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return false, err
+	}
+
+	iprot.ReadMessageEnd()
+	var err2 error
+	result := ByteBidServiceSetProxyBidResult{}
+	var retval *bid.SetProxyBidResp
+	if retval, err2 = p.handler.SetProxyBid(ctx, args.Req); err2 != nil {
+		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing SetProxyBid: "+err2.Error())
+		oprot.WriteMessageBegin("SetProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return true, err2
+	} else {
+		result.Success = retval
+	}
+	if err2 = oprot.WriteMessageBegin("SetProxyBid", thrift.REPLY, seqId); err2 != nil {
+		err = err2
+	}
+	if err2 = result.Write(oprot); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.WriteMessageEnd(); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.Flush(ctx); err == nil && err2 != nil {
+		err = err2
+	}
+	if err != nil {
+		return
+	}
+	return true, err
+}
+
+type byteBidServiceProcessorCancelProxyBid struct {
+	handler ByteBidService
+}
+
+func (p *byteBidServiceProcessorCancelProxyBid) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
+	args := ByteBidServiceCancelProxyBidArgs{}
+	if err = args.Read(iprot); err != nil {
+		iprot.ReadMessageEnd()
+		x := thrift.NewTApplicationException(thrift.PROTOCOL_ERROR, err.Error())
+		oprot.WriteMessageBegin("CancelProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return false, err
+	}
+
+	iprot.ReadMessageEnd()
+	var err2 error
+	result := ByteBidServiceCancelProxyBidResult{}
+	var retval *bid.CancelProxyBidResp
+	if retval, err2 = p.handler.CancelProxyBid(ctx, args.Req); err2 != nil {
+		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing CancelProxyBid: "+err2.Error())
+		oprot.WriteMessageBegin("CancelProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return true, err2
+	} else {
+		result.Success = retval
+	}
+	if err2 = oprot.WriteMessageBegin("CancelProxyBid", thrift.REPLY, seqId); err2 != nil {
+		err = err2
+	}
+	if err2 = result.Write(oprot); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.WriteMessageEnd(); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.Flush(ctx); err == nil && err2 != nil {
+		err = err2
+	}
+	if err != nil {
+		return
+	}
+	return true, err
+}
+
+type byteBidServiceProcessorGetMyProxyBid struct {
+	handler ByteBidService
+}
+
+func (p *byteBidServiceProcessorGetMyProxyBid) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
+	args := ByteBidServiceGetMyProxyBidArgs{}
+	if err = args.Read(iprot); err != nil {
+		iprot.ReadMessageEnd()
+		x := thrift.NewTApplicationException(thrift.PROTOCOL_ERROR, err.Error())
+		oprot.WriteMessageBegin("GetMyProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return false, err
+	}
+
+	iprot.ReadMessageEnd()
+	var err2 error
+	result := ByteBidServiceGetMyProxyBidResult{}
+	var retval *bid.GetMyProxyBidResp
+	if retval, err2 = p.handler.GetMyProxyBid(ctx, args.Req); err2 != nil {
+		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing GetMyProxyBid: "+err2.Error())
+		oprot.WriteMessageBegin("GetMyProxyBid", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return true, err2
+	} else {
+		result.Success = retval
+	}
+	if err2 = oprot.WriteMessageBegin("GetMyProxyBid", thrift.REPLY, seqId); err2 != nil {
 		err = err2
 	}
 	if err2 = result.Write(oprot); err == nil && err2 != nil {
@@ -7476,6 +7656,888 @@ func (p *ByteBidServicePlaceBidResult) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("ByteBidServicePlaceBidResult(%+v)", *p)
+
+}
+
+type ByteBidServiceSetProxyBidArgs struct {
+	Req *bid.SetProxyBidReq `thrift:"req,1"`
+}
+
+func NewByteBidServiceSetProxyBidArgs() *ByteBidServiceSetProxyBidArgs {
+	return &ByteBidServiceSetProxyBidArgs{}
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) InitDefault() {
+}
+
+var ByteBidServiceSetProxyBidArgs_Req_DEFAULT *bid.SetProxyBidReq
+
+func (p *ByteBidServiceSetProxyBidArgs) GetReq() (v *bid.SetProxyBidReq) {
+	if !p.IsSetReq() {
+		return ByteBidServiceSetProxyBidArgs_Req_DEFAULT
+	}
+	return p.Req
+}
+
+var fieldIDToName_ByteBidServiceSetProxyBidArgs = map[int16]string{
+	1: "req",
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) IsSetReq() bool {
+	return p.Req != nil
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceSetProxyBidArgs[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) ReadField1(iprot thrift.TProtocol) error {
+	_field := bid.NewSetProxyBidReq()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Req = _field
+	return nil
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("SetProxyBid_args"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("req", thrift.STRUCT, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Req.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidArgs) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceSetProxyBidArgs(%+v)", *p)
+
+}
+
+type ByteBidServiceSetProxyBidResult struct {
+	Success *bid.SetProxyBidResp `thrift:"success,0,optional"`
+}
+
+func NewByteBidServiceSetProxyBidResult() *ByteBidServiceSetProxyBidResult {
+	return &ByteBidServiceSetProxyBidResult{}
+}
+
+func (p *ByteBidServiceSetProxyBidResult) InitDefault() {
+}
+
+var ByteBidServiceSetProxyBidResult_Success_DEFAULT *bid.SetProxyBidResp
+
+func (p *ByteBidServiceSetProxyBidResult) GetSuccess() (v *bid.SetProxyBidResp) {
+	if !p.IsSetSuccess() {
+		return ByteBidServiceSetProxyBidResult_Success_DEFAULT
+	}
+	return p.Success
+}
+
+var fieldIDToName_ByteBidServiceSetProxyBidResult = map[int16]string{
+	0: "success",
+}
+
+func (p *ByteBidServiceSetProxyBidResult) IsSetSuccess() bool {
+	return p.Success != nil
+}
+
+func (p *ByteBidServiceSetProxyBidResult) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 0:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField0(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceSetProxyBidResult[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidResult) ReadField0(iprot thrift.TProtocol) error {
+	_field := bid.NewSetProxyBidResp()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Success = _field
+	return nil
+}
+
+func (p *ByteBidServiceSetProxyBidResult) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("SetProxyBid_result"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField0(oprot); err != nil {
+			fieldId = 0
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidResult) writeField0(oprot thrift.TProtocol) (err error) {
+	if p.IsSetSuccess() {
+		if err = oprot.WriteFieldBegin("success", thrift.STRUCT, 0); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Success.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 end error: ", p), err)
+}
+
+func (p *ByteBidServiceSetProxyBidResult) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceSetProxyBidResult(%+v)", *p)
+
+}
+
+type ByteBidServiceCancelProxyBidArgs struct {
+	Req *auction.AuctionIdReq `thrift:"req,1"`
+}
+
+func NewByteBidServiceCancelProxyBidArgs() *ByteBidServiceCancelProxyBidArgs {
+	return &ByteBidServiceCancelProxyBidArgs{}
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) InitDefault() {
+}
+
+var ByteBidServiceCancelProxyBidArgs_Req_DEFAULT *auction.AuctionIdReq
+
+func (p *ByteBidServiceCancelProxyBidArgs) GetReq() (v *auction.AuctionIdReq) {
+	if !p.IsSetReq() {
+		return ByteBidServiceCancelProxyBidArgs_Req_DEFAULT
+	}
+	return p.Req
+}
+
+var fieldIDToName_ByteBidServiceCancelProxyBidArgs = map[int16]string{
+	1: "req",
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) IsSetReq() bool {
+	return p.Req != nil
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceCancelProxyBidArgs[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) ReadField1(iprot thrift.TProtocol) error {
+	_field := auction.NewAuctionIdReq()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Req = _field
+	return nil
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CancelProxyBid_args"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("req", thrift.STRUCT, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Req.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidArgs) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceCancelProxyBidArgs(%+v)", *p)
+
+}
+
+type ByteBidServiceCancelProxyBidResult struct {
+	Success *bid.CancelProxyBidResp `thrift:"success,0,optional"`
+}
+
+func NewByteBidServiceCancelProxyBidResult() *ByteBidServiceCancelProxyBidResult {
+	return &ByteBidServiceCancelProxyBidResult{}
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) InitDefault() {
+}
+
+var ByteBidServiceCancelProxyBidResult_Success_DEFAULT *bid.CancelProxyBidResp
+
+func (p *ByteBidServiceCancelProxyBidResult) GetSuccess() (v *bid.CancelProxyBidResp) {
+	if !p.IsSetSuccess() {
+		return ByteBidServiceCancelProxyBidResult_Success_DEFAULT
+	}
+	return p.Success
+}
+
+var fieldIDToName_ByteBidServiceCancelProxyBidResult = map[int16]string{
+	0: "success",
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) IsSetSuccess() bool {
+	return p.Success != nil
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 0:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField0(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceCancelProxyBidResult[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) ReadField0(iprot thrift.TProtocol) error {
+	_field := bid.NewCancelProxyBidResp()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Success = _field
+	return nil
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CancelProxyBid_result"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField0(oprot); err != nil {
+			fieldId = 0
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) writeField0(oprot thrift.TProtocol) (err error) {
+	if p.IsSetSuccess() {
+		if err = oprot.WriteFieldBegin("success", thrift.STRUCT, 0); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Success.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 end error: ", p), err)
+}
+
+func (p *ByteBidServiceCancelProxyBidResult) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceCancelProxyBidResult(%+v)", *p)
+
+}
+
+type ByteBidServiceGetMyProxyBidArgs struct {
+	Req *auction.AuctionIdReq `thrift:"req,1"`
+}
+
+func NewByteBidServiceGetMyProxyBidArgs() *ByteBidServiceGetMyProxyBidArgs {
+	return &ByteBidServiceGetMyProxyBidArgs{}
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) InitDefault() {
+}
+
+var ByteBidServiceGetMyProxyBidArgs_Req_DEFAULT *auction.AuctionIdReq
+
+func (p *ByteBidServiceGetMyProxyBidArgs) GetReq() (v *auction.AuctionIdReq) {
+	if !p.IsSetReq() {
+		return ByteBidServiceGetMyProxyBidArgs_Req_DEFAULT
+	}
+	return p.Req
+}
+
+var fieldIDToName_ByteBidServiceGetMyProxyBidArgs = map[int16]string{
+	1: "req",
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) IsSetReq() bool {
+	return p.Req != nil
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceGetMyProxyBidArgs[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) ReadField1(iprot thrift.TProtocol) error {
+	_field := auction.NewAuctionIdReq()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Req = _field
+	return nil
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("GetMyProxyBid_args"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("req", thrift.STRUCT, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Req.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidArgs) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceGetMyProxyBidArgs(%+v)", *p)
+
+}
+
+type ByteBidServiceGetMyProxyBidResult struct {
+	Success *bid.GetMyProxyBidResp `thrift:"success,0,optional"`
+}
+
+func NewByteBidServiceGetMyProxyBidResult() *ByteBidServiceGetMyProxyBidResult {
+	return &ByteBidServiceGetMyProxyBidResult{}
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) InitDefault() {
+}
+
+var ByteBidServiceGetMyProxyBidResult_Success_DEFAULT *bid.GetMyProxyBidResp
+
+func (p *ByteBidServiceGetMyProxyBidResult) GetSuccess() (v *bid.GetMyProxyBidResp) {
+	if !p.IsSetSuccess() {
+		return ByteBidServiceGetMyProxyBidResult_Success_DEFAULT
+	}
+	return p.Success
+}
+
+var fieldIDToName_ByteBidServiceGetMyProxyBidResult = map[int16]string{
+	0: "success",
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) IsSetSuccess() bool {
+	return p.Success != nil
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 0:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField0(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ByteBidServiceGetMyProxyBidResult[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) ReadField0(iprot thrift.TProtocol) error {
+	_field := bid.NewGetMyProxyBidResp()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Success = _field
+	return nil
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("GetMyProxyBid_result"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField0(oprot); err != nil {
+			fieldId = 0
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) writeField0(oprot thrift.TProtocol) (err error) {
+	if p.IsSetSuccess() {
+		if err = oprot.WriteFieldBegin("success", thrift.STRUCT, 0); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Success.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 end error: ", p), err)
+}
+
+func (p *ByteBidServiceGetMyProxyBidResult) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ByteBidServiceGetMyProxyBidResult(%+v)", *p)
 
 }
 

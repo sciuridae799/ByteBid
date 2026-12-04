@@ -233,7 +233,7 @@ func (r *Repo) TruncateAndSeed(
 	users []DemoUserRow,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for _, tbl := range []string{"bid_records", "orders", "auctions", "rule_templates", "products", "demo_users"} {
+		for _, tbl := range []string{"proxy_bids", "bid_records", "orders", "auctions", "rule_templates", "products", "demo_users"} {
 			if err := tx.Exec("DELETE FROM " + tbl).Error; err != nil {
 				return err
 			}

@@ -1456,6 +1456,7 @@ type AuctionSession struct {
 	EndReason     *string      `thrift:"endReason,14,optional" form:"endReason" json:"endReason,omitempty" query:"endReason"`
 	ExtendedCount int32        `thrift:"extendedCount,15,required" form:"extendedCount,required" json:"extendedCount,required" query:"extendedCount,required"`
 	Version       int64        `thrift:"version,16,required" form:"version,required" json:"version,required" query:"version,required"`
+	ProxyBidCount *int32       `thrift:"proxyBidCount,17,optional" form:"proxyBidCount" json:"proxyBidCount,omitempty" query:"proxyBidCount"`
 }
 
 func NewAuctionSession() *AuctionSession {
@@ -1564,6 +1565,15 @@ func (p *AuctionSession) GetVersion() (v int64) {
 	return p.Version
 }
 
+var AuctionSession_ProxyBidCount_DEFAULT int32
+
+func (p *AuctionSession) GetProxyBidCount() (v int32) {
+	if !p.IsSetProxyBidCount() {
+		return AuctionSession_ProxyBidCount_DEFAULT
+	}
+	return *p.ProxyBidCount
+}
+
 var fieldIDToName_AuctionSession = map[int16]string{
 	1:  "id",
 	2:  "productId",
@@ -1581,6 +1591,7 @@ var fieldIDToName_AuctionSession = map[int16]string{
 	14: "endReason",
 	15: "extendedCount",
 	16: "version",
+	17: "proxyBidCount",
 }
 
 func (p *AuctionSession) IsSetRule() bool {
@@ -1609,6 +1620,10 @@ func (p *AuctionSession) IsSetEndedAt() bool {
 
 func (p *AuctionSession) IsSetEndReason() bool {
 	return p.EndReason != nil
+}
+
+func (p *AuctionSession) IsSetProxyBidCount() bool {
+	return p.ProxyBidCount != nil
 }
 
 func (p *AuctionSession) Read(iprot thrift.TProtocol) (err error) {
@@ -1775,6 +1790,14 @@ func (p *AuctionSession) Read(iprot thrift.TProtocol) (err error) {
 					goto ReadFieldError
 				}
 				issetVersion = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 17:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField17(iprot); err != nil {
+					goto ReadFieldError
+				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -2031,6 +2054,17 @@ func (p *AuctionSession) ReadField16(iprot thrift.TProtocol) error {
 	p.Version = _field
 	return nil
 }
+func (p *AuctionSession) ReadField17(iprot thrift.TProtocol) error {
+
+	var _field *int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.ProxyBidCount = _field
+	return nil
+}
 
 func (p *AuctionSession) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -2100,6 +2134,10 @@ func (p *AuctionSession) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField16(oprot); err != nil {
 			fieldId = 16
+			goto WriteFieldError
+		}
+		if err = p.writeField17(oprot); err != nil {
+			fieldId = 17
 			goto WriteFieldError
 		}
 	}
@@ -2402,6 +2440,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 16 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 16 end error: ", p), err)
+}
+
+func (p *AuctionSession) writeField17(oprot thrift.TProtocol) (err error) {
+	if p.IsSetProxyBidCount() {
+		if err = oprot.WriteFieldBegin("proxyBidCount", thrift.I32, 17); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI32(*p.ProxyBidCount); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 17 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 17 end error: ", p), err)
 }
 
 func (p *AuctionSession) String() string {
