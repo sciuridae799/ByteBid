@@ -174,3 +174,20 @@ func _listruletemplatesMw() []app.HandlerFunc {
 func _updateruletemplateMw() []app.HandlerFunc {
 	return []app.HandlerFunc{mw.RequireAuth(), mw.RequireRole("MERCHANT")}
 }
+
+func _proxy_bidMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _cancelproxybidMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth()}
+}
+
+func _getmyproxybidMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth()}
+}
+
+func _setproxybidMw() []app.HandlerFunc {
+	return []app.HandlerFunc{mw.RequireAuth()}
+}

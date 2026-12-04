@@ -60,6 +60,18 @@ var (
 		Name:      "bid_stream_pending",
 		Help:      "Approximate pending messages in Redis bid_stream consumer group.",
 	})
+
+	ProxyBidActive = promauto.NewGauge(prometheus.GaugeOpts{
+		Namespace: "bytebid",
+		Name:      "proxy_bid_active",
+		Help:      "Current active sky-lamp proxy bid subscriptions.",
+	})
+
+	AutoBidTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "bytebid",
+		Name:      "auto_bid_total",
+		Help:      "Total sky-lamp auto-bid executions partitioned by outcome.",
+	}, []string{"result"}) // normal | buyout | exhausted
 )
 
 func InitLogger(logFile string) (*os.File, error) {

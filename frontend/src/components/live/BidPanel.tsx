@@ -8,6 +8,10 @@ import {
   Clock,
   Crown,
   Sparkles,
+  Flame,
+  ChevronDown,
+  ChevronUp,
+  X,
 } from 'lucide-react'
 import type { AuctionSession, Product } from '@/types/auction'
 import { formatCountdown, formatYuan, maskUserName } from '@/utils/format'
@@ -29,9 +33,18 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
   const outbidBanner = useAuctionStore((s) => s.outbidBanner)
   const dismissOutbid = useAuctionStore((s) => s.dismissOutbid)
   const extendFlashTs = useAuctionStore((s) => s.extendFlashTs)
+  const myProxyBids = useAuctionStore((s) => s.myProxyBids)
+  const fetchMyProxyBid = useAuctionStore((s) => s.fetchMyProxyBid)
+  const setProxyBid = useAuctionStore((s) => s.setProxyBid)
+  const cancelProxyBid = useAuctionStore((s) => s.cancelProxyBid)
+  const skyLampExhaustedBanner = useAuctionStore((s) => s.skyLampExhaustedBanner)
+  const dismissSkyLampExhausted = useAuctionStore((s) => s.dismissSkyLampExhausted)
 
   const [bidAmount, setBidAmount] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [lampOpen, setLampOpen] = useState(false)
+  const [lampInput, setLampInput] = useState('')
+  const [lampBusy, setLampBusy] = useState(false)
 
   const minBid = auction ? getNextMinBid(auction) : 0
   const step = auction ? getStepIncrement(auction.currentPrice, auction.rule) : 10
@@ -41,6 +54,12 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
       setBidAmount(getNextMinBid(auction))
     }
   }, [auction?.id, auction?.currentPrice, auction?.bidCount])
+
+  useEffect(() => {
+    if (auction?.id && currentUser?.role === 'BUYER') {
+      void fetchMyProxyBid(auction.id)
+    }
+  }, [auction?.id, currentUser?.id, currentUser?.role, fetchMyProxyBid])
 
   if (!auction || !product) {
     return (
@@ -58,6 +77,80 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
   const showExtendFlash = extendFlashTs !== null && nowMs - extendFlashTs < 3500
   const quickOptions = getQuickBidOptions(auction)
   const buyout = auction.rule.buyoutPrice
+  const myProxy = myProxyBids[auction.id] ?? null
+  const isLampActive = Boolean(isLive && currentUser?.role === 'BUYER' && myProxy?.status === 'ACTIVE')
+  const isLampAtCap = Boolean(isLampActive && myProxy && isLeading && auction.currentPrice >= myProxy.maxPrice)
+  const proxyCount = auction.proxyBidCount ?? 0
+
+  const defaultLampTarget = () => {
+    const base = minBid + step * 3
+    if (buyout !== null) return Math.min(buyout, base)
+    return base
+  }
+
+  const openLampEditor = (seed?: number) => {
+    if (!currentUser) {
+      openAuthModal({ hint: '请先登录买家账号后开启点天灯', preferRole: 'BUYER' })
+      return
+    }
+    if (isMerchant) {
+      openAuthModal({ hint: '商家主播不能参与点天灯，请切换买家账号', preferRole: 'BUYER' })
+      return
+    }
+    const preset = seed ?? (isLampActive && myProxy ? Math.max(myProxy.maxPrice, minBid) : defaultLampTarget())
+    setLampInput(String(preset))
+    setLampOpen(true)
+  }
+
+  const handleSaveLamp = async () => {
+    if (!isLive || lampBusy) return
+    const parsed = Math.floor(Number(lampInput))
+    if (!Number.isFinite(parsed) || parsed < minBid) {
+      useAuctionStore.getState().showToast('warning', `天灯上限不能低于最低有效出价 ${formatYuan(minBid)}`)
+      return
+    }
+    if (buyout !== null && parsed > buyout) {
+      useAuctionStore.getState().showToast('warning', `天灯上限不能超过封顶价 ${formatYuan(buyout)}`)
+      return
+    }
+    setLampBusy(true)
+    try {
+      const ok = await setProxyBid(auction.id, parsed)
+      if (ok) setLampOpen(false)
+    } finally {
+      setLampBusy(false)
+    }
+  }
+
+  const handleCancelLamp = async () => {
+    if (lampBusy) return
+    setLampBusy(true)
+    try {
+      await cancelProxyBid(auction.id)
+      setLampOpen(false)
+    } finally {
+      setLampBusy(false)
+    }
+  }
+
+  const lampQuickPresets = (() => {
+    const list: { label: string; amount: number }[] = []
+    const clamp = (v: number) => (buyout !== null ? Math.min(buyout, v) : v)
+    const p3 = clamp(minBid + step * 2)
+    const p5 = clamp(minBid + step * 4)
+    list.push({ label: '+3手', amount: p3 })
+    if (p5 > p3) list.push({ label: '+5手', amount: p5 })
+    if (buyout !== null && buyout > (list[list.length - 1]?.amount ?? 0)) {
+      list.push({ label: '封顶价', amount: buyout })
+    } else {
+      const p10 = clamp(minBid + step * 9)
+      if (p10 > (list[list.length - 1]?.amount ?? 0)) {
+        list.push({ label: '+10手', amount: p10 })
+      }
+    }
+    return list
+  })()
+
   const buyoutPct =
     buyout && buyout > 0 ? Math.min(100, Math.round((auction.currentPrice / buyout) * 100)) : null
 
@@ -92,7 +185,7 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
-              您已被 <strong>{maskUserName(outbidBanner.newLeaderName)}</strong> 超越（最新{' '}
+              您已被 <strong>{maskUserName(outbidBanner.newLeaderName)}</strong>{outbidBanner.isAutoBid ? ' 的天灯自动' : ''}超越（最新{' '}
               <strong className="text-amber-300">{formatYuan(outbidBanner.newPrice)}</strong>）
             </span>
           </span>
@@ -103,6 +196,37 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
           >
             知道了
           </button>
+        </div>
+      )}
+
+      {skyLampExhaustedBanner && skyLampExhaustedBanner.auctionId === auction.id && isLive && (
+        <div className="animate-slide-up flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 to-orange-500/15 px-3.5 py-2.5 text-xs text-amber-100">
+          <span className="flex items-center gap-2 min-w-0">
+            <Flame className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="truncate">
+              天灯上限已被超越（现价 <strong className="text-amber-300">{formatYuan(skyLampExhaustedBanner.currentPrice)}</strong>）
+            </span>
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                dismissSkyLampExhausted()
+                openLampEditor(defaultLampTarget())
+              }}
+              className="whitespace-nowrap rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-zinc-950 hover:bg-amber-300"
+            >
+              提高上限
+            </button>
+            <button
+              type="button"
+              onClick={dismissSkyLampExhausted}
+              className="text-amber-200/70 hover:text-white"
+              aria-label="关闭提醒"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -122,6 +246,12 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80">
                 {auction.bidCount} 次出价
               </span>
+              {isLive && proxyCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                  <Flame className="h-2.5 w-2.5" />
+                  {proxyCount} 人点天灯
+                </span>
+              )}
             </div>
             <div
               key={auction.version}
@@ -275,6 +405,125 @@ export function BidPanel({ auction, product, nowMs }: BidPanelProps) {
             </>
           )}
         </button>
+
+        {isLive && (
+          <div className="rounded-xl border border-amber-400/25 bg-amber-500/[0.07] p-2.5 space-y-2.5">
+            {isLampActive && myProxy && !lampOpen ? (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-400/20 text-amber-300">
+                    <Flame className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 leading-tight">
+                    <div className="flex items-center gap-1.5 font-semibold text-amber-200">
+                      <span className="truncate">天灯守护中 · 上限 {formatYuan(myProxy.maxPrice)}</span>
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-amber-200/65">
+                      {isLampAtCap
+                        ? '已出至上限 · 暂列领先（仅本人可见）'
+                        : `已自动出价 ${myProxy.autoBidCount} 次 · 仅本人可见`}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openLampEditor(Math.max(myProxy.maxPrice, minBid))}
+                    className="rounded-lg border border-amber-400/35 bg-amber-400/15 px-2 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-400/25"
+                  >
+                    修改
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lampBusy}
+                    onClick={() => void handleCancelLamp()}
+                    className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-medium text-white/75 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => (lampOpen ? setLampOpen(false) : openLampEditor())}
+                className="flex w-full items-center justify-between gap-2 text-left text-xs"
+              >
+                <span className="flex items-center gap-2">
+                  <Flame className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span className="font-semibold text-amber-200">点天灯 · 自动跟拍</span>
+                  <span className="text-[11px] text-white/50">设上限，被超自动加一手</span>
+                </span>
+                {lampOpen ? (
+                  <ChevronUp className="h-4 w-4 shrink-0 text-amber-300/80" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-amber-300/80" />
+                )}
+              </button>
+            )}
+
+            {lampOpen && (
+              <div className="space-y-2 border-t border-amber-400/20 pt-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-300">
+                      ¥
+                    </span>
+                    <input
+                      type="number"
+                      min={minBid}
+                      max={buyout ?? undefined}
+                      step={step}
+                      value={lampInput}
+                      onChange={(e) => setLampInput(e.target.value)}
+                      placeholder={`最低 ${minBid}`}
+                      className="w-full rounded-lg border border-amber-400/35 bg-black/40 py-2 pl-7 pr-3 tabular-nums text-sm font-bold text-white placeholder:text-white/30 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={lampBusy}
+                    onClick={() => void handleSaveLamp()}
+                    className="shrink-0 whitespace-nowrap rounded-lg bg-gradient-to-r from-amber-400 to-orange-400 px-3.5 py-2 text-xs font-bold text-zinc-950 hover:brightness-105 disabled:opacity-50"
+                  >
+                    {lampBusy ? '提交中...' : isLampActive ? '保存上限' : '开启天灯'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {lampQuickPresets.map((opt) => (
+                    <button
+                      key={opt.amount}
+                      type="button"
+                      onClick={() => setLampInput(String(opt.amount))}
+                      className={`rounded-md border px-2 py-0.5 text-[11px] tabular-nums transition-colors ${
+                        Number(lampInput) === opt.amount
+                          ? 'border-amber-400 bg-amber-400/25 font-semibold text-amber-200'
+                          : 'border-white/10 bg-white/5 text-white/70 hover:border-amber-400/40'
+                      }`}
+                    >
+                      {opt.label} {formatYuan(opt.amount)}
+                    </button>
+                  ))}
+                  {isLampActive && (
+                    <button
+                      type="button"
+                      disabled={lampBusy}
+                      onClick={() => void handleCancelLamp()}
+                      className="ml-auto text-[11px] text-rose-300/90 hover:text-rose-200"
+                    >
+                      取消守护
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[10px] leading-relaxed text-white/50">
+                  最低 {formatYuan(minBid)}{buyout !== null ? ` · 最高 ${formatYuan(buyout)}` : ''}；上限严格保密，同价先到先得，可随时取消后续跟拍（已出价不可撤回）。
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center justify-center gap-3 text-[11px] text-white/60">
           {product.serviceTags.slice(0, 3).map((tag) => (

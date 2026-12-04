@@ -70,6 +70,7 @@ type BidRecordRow struct {
 	Amount          int64  `gorm:"column:amount"`
 	IsBuyout        bool   `gorm:"column:is_buyout"`
 	TriggeredExtend bool   `gorm:"column:triggered_extend"`
+	IsAutoBid       bool   `gorm:"column:is_auto_bid"`
 	RequestID       string `gorm:"column:request_id"`
 	CreatedAt       int64  `gorm:"column:created_at"`
 }
@@ -116,3 +117,18 @@ type UserRow struct {
 }
 
 func (UserRow) TableName() string { return "users" }
+
+type ProxyBidRow struct {
+	ID           string `gorm:"column:id;primaryKey"`
+	AuctionID    string `gorm:"column:auction_id"`
+	UserID       string `gorm:"column:user_id"`
+	UserName     string `gorm:"column:user_name"`
+	MaxPrice     int64  `gorm:"column:max_price"`
+	Seq          int64  `gorm:"column:seq"`
+	Status       string `gorm:"column:status"`
+	AutoBidCount int32  `gorm:"column:auto_bid_count"`
+	CreatedAt    int64  `gorm:"column:created_at"`
+	UpdatedAt    int64  `gorm:"column:updated_at"`
+}
+
+func (ProxyBidRow) TableName() string { return "proxy_bids" }

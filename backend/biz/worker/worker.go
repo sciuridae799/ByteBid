@@ -100,6 +100,7 @@ func (r *Runner) persistStreamMsg(ctx context.Context, vals map[string]any) erro
 		Amount:          i64("amount"),
 		IsBuyout:        str("is_buyout") == "1",
 		TriggeredExtend: str("triggered_extend") == "1",
+		IsAutoBid:       str("is_auto_bid") == "1",
 		RequestID:       str("request_id"),
 		CreatedAt:       i64("created_at"),
 	}

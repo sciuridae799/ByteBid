@@ -75,6 +75,9 @@ service ByteBidService {
 
     // Authenticated buyer / owner actions
     bid.PlaceBidResp PlaceBid(1: bid.PlaceBidReq req) (api.post="/api/v1/auctions/:auction_id/bids")
+    bid.SetProxyBidResp SetProxyBid(1: bid.SetProxyBidReq req) (api.post="/api/v1/auctions/:auction_id/proxy-bid")
+    bid.CancelProxyBidResp CancelProxyBid(1: auction.AuctionIdReq req) (api.delete="/api/v1/auctions/:auction_id/proxy-bid")
+    bid.GetMyProxyBidResp GetMyProxyBid(1: auction.AuctionIdReq req) (api.get="/api/v1/auctions/:auction_id/proxy-bid/me")
     order.OrderItem PayOrder(1: order.PayOrderReq req) (api.post="/api/v1/orders/:order_id/pay")
 
     // Merchant Product CRUD (RBAC: MERCHANT)

@@ -12,6 +12,9 @@ import type {
   OrderItem,
   PlaceBidInput,
   PlaceBidResult,
+  ProxyBidItem,
+  SetProxyBidResult,
+  CancelProxyBidResult,
   Product,
   RuleTemplate,
 } from '@/types/auction'
@@ -73,6 +76,7 @@ export function normalizeAuction(a: AuctionSession): AuctionSession {
     endAt: a.endAt ?? null,
     endedAt: a.endedAt ?? null,
     endReason: a.endReason ?? null,
+    proxyBidCount: a.proxyBidCount ?? 0,
     rule: {
       ...a.rule,
       buyoutPrice: a.rule?.buyoutPrice ?? null,
@@ -282,5 +286,31 @@ export const auctionApi = {
         body: JSON.stringify({ address }),
       }),
     ),
+  getMyProxyBid: async (auctionId: string): Promise<ProxyBidItem | null> => {
+    const res = await requestJson<{ proxyBid?: ProxyBidItem }>(`/api/v1/auctions/${auctionId}/proxy-bid/me`)
+    return res.proxyBid ?? null
+  },
+  setProxyBid: async (auctionId: string, maxPrice: number, requestId: string): Promise<SetProxyBidResult> => {
+    const res = await requestJson<SetProxyBidResult>(`/api/v1/auctions/${auctionId}/proxy-bid`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': requestId },
+      body: JSON.stringify({ maxPrice, requestId }),
+    })
+    return {
+      ...res,
+      auction: res.auction ? normalizeAuction(res.auction) : undefined,
+      order: res.order ? normalizeOrder(res.order) : undefined,
+      bids: res.bids ?? [],
+    }
+  },
+  cancelProxyBid: async (auctionId: string): Promise<CancelProxyBidResult> => {
+    const res = await requestJson<CancelProxyBidResult>(`/api/v1/auctions/${auctionId}/proxy-bid`, {
+      method: 'DELETE',
+    })
+    return {
+      ...res,
+      auction: res.auction ? normalizeAuction(res.auction) : undefined,
+    }
+  },
   resetDemoData: () => requestJson<{ ok: boolean }>('/api/v1/demo/reset', { method: 'POST' }),
 }

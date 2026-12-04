@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Lock,
   ShieldAlert,
+  Flame,
   Pencil,
   Trash2,
   Search,
@@ -677,6 +678,12 @@ export function ConsolePage() {
                                     ? `${maskUserName(a.leaderName)} · ${a.bidCount}次`
                                     : '暂无出价'}
                                 </div>
+                                {a.status === 'LIVE' && (a.proxyBidCount ?? 0) > 0 && (
+                                  <span className="mt-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                                    <Flame className="h-2.5 w-2.5" />
+                                    {a.proxyBidCount} 人点天灯
+                                  </span>
+                                )}
                               </td>
 
                               <td className="px-3 py-3 whitespace-nowrap">

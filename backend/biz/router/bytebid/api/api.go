@@ -29,6 +29,10 @@ func Register(r *server.Hertz) {
 				_auction_id.POST("/bids", append(_placebidMw(), api.PlaceBid)...)
 				_auction_id.POST("/explain", append(_toggleexplainMw(), api.ToggleExplain)...)
 				_auction_id.POST("/force-end", append(_forceendauctionMw(), api.ForceEndAuction)...)
+				_auction_id.DELETE("/proxy-bid", append(_cancelproxybidMw(), api.CancelProxyBid)...)
+				_proxy_bid := _auction_id.Group("/proxy-bid", _proxy_bidMw()...)
+				_proxy_bid.GET("/me", append(_getmyproxybidMw(), api.GetMyProxyBid)...)
+				_auction_id.POST("/proxy-bid", append(_setproxybidMw(), api.SetProxyBid)...)
 			}
 			_v1.GET("/bids", append(_listbidsMw(), api.ListBids)...)
 			_v1.GET("/feed", append(_listfeedMw(), api.ListFeed)...)

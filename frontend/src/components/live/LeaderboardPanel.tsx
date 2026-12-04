@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trophy, Sparkles, Zap } from 'lucide-react'
+import { Trophy, Sparkles, Zap, Flame } from 'lucide-react'
 import type { BidRecord } from '@/types/auction'
 import { formatTime, formatYuan, maskUserName } from '@/utils/format'
 import { useSessionStore } from '@/stores/useSessionStore'
@@ -86,6 +86,11 @@ export function LeaderboardPanel({ bids }: { bids: BidRecord[] }) {
                       领先
                     </span>
                   )}
+                  {item.isAutoBid && (
+                    <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                      <Flame className="h-2.5 w-2.5" />天灯
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="tabular-nums font-bold text-white">
@@ -113,6 +118,11 @@ export function LeaderboardPanel({ bids }: { bids: BidRecord[] }) {
                 {idx === 0 && (
                   <span className="rounded bg-[#FE2C55]/25 px-1.5 py-0.5 text-[10px] text-rose-300">
                     最高
+                  </span>
+                )}
+                {b.isAutoBid && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                    <Flame className="h-2.5 w-2.5" />天灯
                   </span>
                 )}
                 {b.isBuyout && (

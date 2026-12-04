@@ -45,6 +45,9 @@ func NewAuctionService(repo *mysql.Repo, redisClient *rdal.Client, jwtMgr *jwt.M
 }
 
 func (s *AuctionService) Bootstrap(ctx context.Context) error {
+	if err := s.repo.EnsureProxySchema(ctx); err != nil {
+		return fmt.Errorf("ensure proxy schema: %w", err)
+	}
 	if s.autoSeed {
 		if err := s.EnsureDefaultUsers(ctx); err != nil {
 			return err
@@ -72,6 +75,9 @@ func (s *AuctionService) Bootstrap(ctx context.Context) error {
 		if err := s.redis.LoadAuctionHotState(ctx, &liveAuctions[i]); err != nil {
 			return err
 		}
+	}
+	if err := s.recoverProxyBids(ctx, liveAuctions); err != nil {
+		return err
 	}
 	slog.Info("recovered live auctions into redis hot state", "count", len(liveAuctions))
 	return nil
@@ -124,10 +130,30 @@ func (s *AuctionService) ListAuctions(ctx context.Context) (*aucpb.ListAuctionsR
 	if err != nil {
 		return nil, err
 	}
-	s.overlayAuctionsHotState(ctx, auctions)
+	liveIDs := make([]string, 0, 8)
+	for i := range auctions {
+		if auctions[i].Status == "LIVE" {
+			liveIDs = append(liveIDs, auctions[i].ID)
+		}
+	}
+	proxyCounts := make(map[string]int32, len(liveIDs))
+	if len(liveIDs) > 0 {
+		if hotMap, err := s.redis.GetAuctionHotStates(ctx, liveIDs); err == nil {
+			for i := range auctions {
+				if hot, ok := hotMap[auctions[i].ID]; ok {
+					hot.ApplyToRow(&auctions[i])
+					proxyCounts[auctions[i].ID] = hot.ProxyBidCount
+				}
+			}
+		}
+	}
 	out := make([]*aucpb.AuctionSession, 0, len(auctions))
 	for i := range auctions {
-		out = append(out, toAuctionDTO(&auctions[i]))
+		dto := toAuctionDTO(&auctions[i])
+		if cnt, ok := proxyCounts[auctions[i].ID]; ok {
+			dto.ProxyBidCount = i32Ptr(cnt)
+		}
+		out = append(out, dto)
 	}
 	return &aucpb.ListAuctionsResp{
 		ServerTime: time.Now().UnixMilli(),
@@ -429,6 +455,9 @@ func (s *AuctionService) LaunchAuction(ctx context.Context, req *aucpb.LaunchAuc
 	if err := s.redis.LoadAuctionHotState(ctx, session); err != nil {
 		return nil, err
 	}
+	_ = s.redis.ClearProxyBids(ctx, session.ID)
+	_ = s.repo.EndActiveProxyBidsByAuction(ctx, session.ID, now)
+	s.refreshProxyActiveGauge(ctx)
 
 	s.pushFeed(session.ID, "START", fmt.Sprintf("主播已开拍「%s」，起拍价", prod.Title), formatYuan(req.Rule.StartPrice))
 	dto := toAuctionDTO(session)
@@ -443,13 +472,18 @@ func (s *AuctionService) ToggleExplain(ctx context.Context, auctionID string) (*
 	if err != nil {
 		return nil, err
 	}
-	s.overlayAuctionHotState(ctx, row)
+	var proxyCnt int32
+	if hot, err := s.redis.GetAuctionHotState(ctx, row.ID); err == nil && hot != nil {
+		hot.ApplyToRow(row)
+		proxyCnt = hot.ProxyBidCount
+	}
 	row.IsExplaining = !row.IsExplaining
 	if err := s.repo.UpdateAuctionExplaining(ctx, row.ID, row.IsExplaining); err != nil {
 		return nil, err
 	}
 	_ = s.redis.UpdateExplaining(ctx, row.ID, row.IsExplaining)
 	dto := toAuctionDTO(row)
+	dto.ProxyBidCount = i32Ptr(proxyCnt)
 	_ = s.redis.PublishEvent(ctx, map[string]any{"type": "AUCTION_UPDATED", "auction": dto})
 	return dto, nil
 }
@@ -481,9 +515,10 @@ func (s *AuctionService) PlaceBidAsUser(
 	reqID string,
 ) (*bidpb.PlaceBidResp, error) {
 	bidID := genID("bid")
+	autoBidID := genID("bid")
 	now := time.Now().UnixMilli()
 
-	outcome, err := s.redis.PlaceBidAtomic(ctx, auctionID, bidID, userID, userName, amount, reqID, now)
+	outcome, err := s.redis.PlaceBidAtomic(ctx, auctionID, bidID, autoBidID, userID, userName, amount, reqID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -494,47 +529,92 @@ func (s *AuctionService) PlaceBidAsUser(
 		}, nil
 	}
 
+	// Sync MySQL proxy_bids metadata when affected
+	if outcome.AutoBid != nil {
+		_ = s.repo.IncrementProxyAutoBidCount(ctx, auctionID, outcome.AutoBid.UserID, 1, outcome.AutoBid.CreatedAt)
+	}
+	if len(outcome.ExhaustedUserIDs) > 0 {
+		_ = s.repo.MarkProxyBidsExhausted(ctx, auctionID, outcome.ExhaustedUserIDs, now)
+		s.refreshProxyActiveGauge(ctx)
+	}
+	if outcome.EndedAllProxies {
+		_ = s.repo.EndActiveProxyBidsByAuction(ctx, auctionID, now)
+		s.refreshProxyActiveGauge(ctx)
+	}
+
 	row, err := s.repo.GetAuction(ctx, auctionID)
 	if err != nil {
 		return nil, err
 	}
-	row.CurrentPrice = amount
+	row.CurrentPrice = outcome.FinalPrice
 	row.BidCount = outcome.NewBidCount
 	row.ViewerCount = outcome.NewViewerCnt
-	row.LeaderUserID = strPtr(userID)
-	row.LeaderName = strPtr(userName)
+	row.LeaderUserID = strPtr(outcome.FinalLeaderID)
+	row.LeaderName = strPtr(outcome.FinalLeaderName)
 	row.EndAt = i64Ptr(outcome.NewEndAt)
 	row.ExtendedCount = outcome.NewExtendedCnt
 	row.Version = outcome.NewVersion
 
-	if outcome.IsBuyout {
+	if outcome.FinalIsBuyout {
 		row.Status = "SOLD"
 		row.IsExplaining = false
-		row.EndedAt = i64Ptr(now)
+		endedAt := now
+		if outcome.AutoBid != nil {
+			endedAt = outcome.AutoBid.CreatedAt
+		}
+		row.EndedAt = i64Ptr(endedAt)
 		row.EndReason = strPtr("BUYOUT")
 		_ = s.repo.UpdateAuctionHotState(ctx, row)
 	}
 
-	bidDTO := &bidpb.BidRecord{
+	manualBidDTO := &bidpb.BidRecord{
 		ID:              bidID,
 		AuctionId:       auctionID,
 		UserId:          userID,
 		UserName:        userName,
 		Amount:          amount,
-		IsBuyout:        outcome.IsBuyout,
-		TriggeredExtend: outcome.TriggeredExtend,
+		IsBuyout:        outcome.ManualIsBuyout,
+		TriggeredExtend: outcome.ManualTriggeredExtend,
 		CreatedAt:       now,
+		IsAutoBid:       boolPtr(false),
 	}
+
+	var autoBidDTO *bidpb.BidRecord
+	if outcome.AutoBid != nil {
+		autoBidDTO = &bidpb.BidRecord{
+			ID:              outcome.AutoBid.ID,
+			AuctionId:       auctionID,
+			UserId:          outcome.AutoBid.UserID,
+			UserName:        outcome.AutoBid.UserName,
+			Amount:          outcome.AutoBid.Amount,
+			IsBuyout:        outcome.AutoBid.IsBuyout,
+			TriggeredExtend: outcome.AutoBid.TriggeredExtend,
+			CreatedAt:       outcome.AutoBid.CreatedAt,
+			IsAutoBid:       boolPtr(true),
+		}
+	}
+
 	aucDTO := toAuctionDTO(row)
+	aucDTO.ProxyBidCount = i32Ptr(outcome.ProxyCount)
 
 	s.pushFeed(auctionID, "BID", fmt.Sprintf("%s 出价", maskName(userName)), formatYuan(amount))
-	if outcome.TriggeredExtend {
+	if outcome.ManualTriggeredExtend {
 		s.pushFeed(auctionID, "EXTEND", "末段抢拍触发防狙击延时", fmt.Sprintf("+%ds", row.ExtendSec))
+	}
+	if autoBidDTO != nil {
+		s.pushFeed(auctionID, "BID", fmt.Sprintf("%s 天灯自动出价", maskName(autoBidDTO.UserName)), formatYuan(autoBidDTO.Amount))
+		if autoBidDTO.TriggeredExtend {
+			s.pushFeed(auctionID, "EXTEND", "末段天灯自动出价触发防狙击延时", fmt.Sprintf("+%ds", row.ExtendSec))
+		}
 	}
 
 	var ordDTO *ordpb.OrderItem
-	if outcome.IsBuyout {
-		ordRow, err := s.createOrderForWinner(ctx, row, userID, userName, amount, now, "BUYOUT")
+	if outcome.FinalIsBuyout {
+		endedAt := now
+		if row.EndedAt != nil {
+			endedAt = *row.EndedAt
+		}
+		ordRow, err := s.createOrderForWinner(ctx, row, outcome.FinalLeaderID, outcome.FinalLeaderName, outcome.FinalPrice, endedAt, "BUYOUT")
 		if err == nil && ordRow != nil {
 			ordDTO = toOrderDTO(ordRow)
 		}
@@ -542,15 +622,43 @@ func (s *AuctionService) PlaceBidAsUser(
 	}
 
 	var outbidPtr *string
-	if outcome.PrevLeaderID != "" && outcome.PrevLeaderID != userID {
-		outbidPtr = strPtr(outcome.PrevLeaderID)
+	if autoBidDTO != nil {
+		// First broadcast manual bid without false outbid alert to defender
+		_ = s.redis.PublishEvent(ctx, map[string]any{
+			"type":         "BID_ACCEPTED",
+			"bid":          manualBidDTO,
+			"auction":      aucDTO,
+			"outbidUserId": nil,
+		})
+		// Then broadcast defender auto-bid which immediately outbids manual bidder
+		outbidPtr = strPtr(userID)
+		_ = s.redis.PublishEvent(ctx, map[string]any{
+			"type":         "BID_ACCEPTED",
+			"bid":          autoBidDTO,
+			"auction":      aucDTO,
+			"outbidUserId": outbidPtr,
+		})
+	} else {
+		if outcome.PrevLeaderID != "" && outcome.PrevLeaderID != userID {
+			outbidPtr = strPtr(outcome.PrevLeaderID)
+		}
+		_ = s.redis.PublishEvent(ctx, map[string]any{
+			"type":         "BID_ACCEPTED",
+			"bid":          manualBidDTO,
+			"auction":      aucDTO,
+			"outbidUserId": outbidPtr,
+		})
 	}
-	_ = s.redis.PublishEvent(ctx, map[string]any{
-		"type":         "BID_ACCEPTED",
-		"bid":          bidDTO,
-		"auction":      aucDTO,
-		"outbidUserId": outbidPtr,
-	})
+
+	if len(outcome.ExhaustedUserIDs) > 0 {
+		_ = s.redis.PublishEvent(ctx, map[string]any{
+			"type":         "SKY_LAMP_EXHAUSTED",
+			"auctionId":    auctionID,
+			"userIds":      outcome.ExhaustedUserIDs,
+			"currentPrice": outcome.FinalPrice,
+		})
+	}
+
 	if ordDTO != nil {
 		_ = s.redis.PublishEvent(ctx, map[string]any{
 			"type":    "AUCTION_ENDED",
@@ -559,13 +667,15 @@ func (s *AuctionService) PlaceBidAsUser(
 		})
 	}
 
+	finalAmt := outcome.FinalPrice
 	return &bidpb.PlaceBidResp{
 		Accepted:     true,
-		Bid:          bidDTO,
+		Bid:          manualBidDTO,
+		AutoBid:      autoBidDTO,
 		Auction:      aucDTO,
 		Order:        ordDTO,
 		OutbidUserId: outbidPtr,
-		OutbidAmount: &amount,
+		OutbidAmount: &finalAmt,
 	}, nil
 }
 
@@ -650,6 +760,8 @@ func (s *AuctionService) settleAuction(
 	if err := s.repo.UpdateAuctionHotState(ctx, row); err != nil {
 		return nil, nil, false, err
 	}
+	_ = s.repo.EndActiveProxyBidsByAuction(ctx, auctionID, now)
+	s.refreshProxyActiveGauge(ctx)
 
 	var ordDTO *ordpb.OrderItem
 	if out.FinalStatus == "SOLD" && out.LeaderUserID != "" {
@@ -799,6 +911,7 @@ func (s *AuctionService) ResetDemo(ctx context.Context) (*apipb.SimpleResp, erro
 	s.pushFeed("auc_live_01", "START", "主播已开启竞拍「缅甸天然冰种阳绿翡翠平安扣吊坠」", "")
 	s.pushFeed("auc_live_01", "BID", "陈墨** 出价领先", "¥190")
 
+	obs.ProxyBidActive.Set(0)
 	s.publishDomainEvent("DEMO_RESET")
 	return &apipb.SimpleResp{Ok: true}, nil
 }
@@ -899,6 +1012,7 @@ func toBidDTO(r *mysql.BidRecordRow) *bidpb.BidRecord {
 		IsBuyout:        r.IsBuyout,
 		TriggeredExtend: r.TriggeredExtend,
 		CreatedAt:       r.CreatedAt,
+		IsAutoBid:       boolPtr(r.IsAutoBid),
 	}
 }
 
