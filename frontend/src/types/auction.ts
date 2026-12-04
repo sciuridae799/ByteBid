@@ -74,6 +74,7 @@ export interface AuctionSession {
   endReason: EndReason
   extendedCount: number
   version: number
+  proxyBidCount?: number
 }
 
 export interface BidRecord {
@@ -85,6 +86,7 @@ export interface BidRecord {
   isBuyout: boolean
   triggeredExtend: boolean
   createdAt: number
+  isAutoBid?: boolean
 }
 
 export type OrderStatus = 'PENDING_PAY' | 'PAID' | 'CANCELLED'
@@ -172,6 +174,37 @@ export interface PlaceBidResult {
   order?: OrderItem
   outbidUserId?: string | null
   outbidAmount?: number
+  autoBid?: BidRecord
+}
+
+export type ProxyBidStatus = 'ACTIVE' | 'EXHAUSTED' | 'CANCELLED' | 'ENDED'
+
+export interface ProxyBidItem {
+  id: string
+  auctionId: string
+  userId: string
+  userName: string
+  maxPrice: number
+  status: ProxyBidStatus
+  autoBidCount: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface SetProxyBidResult {
+  ok: boolean
+  reason?: string
+  proxyBid?: ProxyBidItem
+  auction?: AuctionSession
+  bids?: BidRecord[]
+  order?: OrderItem
+  tieLost?: boolean
+}
+
+export interface CancelProxyBidResult {
+  ok: boolean
+  reason?: string
+  auction?: AuctionSession
 }
 
 export type WsEvent =
@@ -191,3 +224,4 @@ export type WsEvent =
   | { type: 'ORDER_PAID'; order: OrderItem }
   | { type: 'ORDER_CANCELLED'; orderIds: string[] }
   | { type: 'BOT_STATUS'; botStatus: BotStatus }
+  | { type: 'SKY_LAMP_EXHAUSTED'; auctionId: string; userIds: string[]; currentPrice: number }

@@ -7,6 +7,7 @@ import type {
   LaunchAuctionInput,
   OrderItem,
   Product,
+  ProxyBidItem,
   WsConnectionState,
 } from '@/types/auction'
 import {
@@ -25,6 +26,13 @@ export interface OutbidBanner {
   auctionId: string
   newLeaderName: string
   newPrice: number
+  isAutoBid?: boolean
+  ts: number
+}
+
+export interface SkyLampExhaustedBanner {
+  auctionId: string
+  currentPrice: number
   ts: number
 }
 
@@ -39,6 +47,8 @@ interface AuctionStoreState extends AuctionSnapshot {
   wsState: WsConnectionState
   botStatus: BotStatus
   outbidBanner: OutbidBanner | null
+  myProxyBids: Record<string, ProxyBidItem | null>
+  skyLampExhaustedBanner: SkyLampExhaustedBanner | null
   winOrderModal: OrderItem | null
   extendFlashTs: number | null
   toast: ToastMessage | null
@@ -61,6 +71,11 @@ interface AuctionStoreState extends AuctionSnapshot {
 
   launchAuction: (input: LaunchAuctionInput) => Promise<void>
   placeBid: (auctionId: string, amount: number) => Promise<boolean>
+  fetchMyProxyBid: (auctionId: string) => Promise<void>
+  setProxyBid: (auctionId: string, maxPrice: number) => Promise<boolean>
+  cancelProxyBid: (auctionId: string) => Promise<boolean>
+  clearMyProxyBids: () => void
+  dismissSkyLampExhausted: () => void
   forceEndAuction: (auctionId: string) => Promise<void>
   toggleExplain: (auctionId: string) => Promise<void>
   payOrder: (orderId: string, address?: string) => Promise<void>
@@ -113,6 +128,8 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
   wsState: 'connected',
   botStatus: { running: false, intervalMs: 1200, maxBids: 25, placedCount: 0 },
   outbidBanner: null,
+  myProxyBids: {},
+  skyLampExhaustedBanner: null,
   winOrderModal: null,
   extendFlashTs: null,
   toast: null,
@@ -179,7 +196,7 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
       } else if (event.type === 'TEMPLATES_UPDATED') {
         void get().refreshTemplates()
       } else if (event.type === 'DEMO_RESET') {
-        set({ outbidBanner: null, winOrderModal: null })
+        set({ outbidBanner: null, winOrderModal: null, myProxyBids: {}, skyLampExhaustedBanner: null })
         void get().refresh()
       } else if (event.type === 'AUCTION_STARTED' || event.type === 'AUCTION_UPDATED') {
         const updated = normalizeAuction(event.auction)
@@ -204,12 +221,16 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         if (event.bid.triggeredExtend) {
           set({ extendFlashTs: Date.now() })
         }
+        if (currentUserId && event.bid.isAutoBid && event.bid.userId === currentUserId) {
+          void get().fetchMyProxyBid(event.auction.id)
+        }
         if (currentUserId && event.outbidUserId === currentUserId && event.bid.userId !== currentUserId) {
           set({
             outbidBanner: {
               auctionId: event.auction.id,
               newLeaderName: event.bid.userName,
               newPrice: event.bid.amount,
+              isAutoBid: Boolean(event.bid.isAutoBid),
               ts: Date.now(),
             },
           })
@@ -226,6 +247,11 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
               : [order, ...s.orders]
             : s.orders
           return { auctions, orders }
+        })
+        set((s) => {
+          const prev = s.myProxyBids[updated.id]
+          if (!prev || prev.status !== 'ACTIVE') return s
+          return { myProxyBids: { ...s.myProxyBids, [updated.id]: { ...prev, status: 'ENDED' } } }
         })
         if (currentUserId && order && order.winnerUserId === currentUserId) {
           set({ winOrderModal: order, outbidBanner: null })
@@ -244,6 +270,23 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         }))
       } else if (event.type === 'BOT_STATUS') {
         set({ botStatus: event.botStatus })
+      } else if (event.type === 'SKY_LAMP_EXHAUSTED') {
+        if (currentUserId && event.userIds.includes(currentUserId)) {
+          set((s) => {
+            const prev = s.myProxyBids[event.auctionId]
+            return {
+              myProxyBids: prev
+                ? { ...s.myProxyBids, [event.auctionId]: { ...prev, status: 'EXHAUSTED' } }
+                : s.myProxyBids,
+              skyLampExhaustedBanner: {
+                auctionId: event.auctionId,
+                currentPrice: event.currentPrice,
+                ts: Date.now(),
+              },
+            }
+          })
+          get().showToast('warning', `您的点天灯上限已被超越（当前 ¥${event.currentPrice.toLocaleString('zh-CN')}），可提高上限`)
+        }
       }
     })
 
@@ -375,10 +418,10 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
         const nextAuctions = res.auction
           ? s.auctions.map((a) => (a.id === res.auction!.id ? res.auction! : a))
           : s.auctions
-        const nextBids =
-          res.bid && !s.bids.some((b) => b.id === res.bid!.id)
-            ? [res.bid, ...s.bids].slice(0, 120)
-            : s.bids
+        const incoming = [res.autoBid, res.bid].filter((x): x is NonNullable<typeof x> => Boolean(x))
+        const existingIds = new Set(s.bids.map((b) => b.id))
+        const fresh = incoming.filter((b) => !existingIds.has(b.id))
+        const nextBids = fresh.length > 0 ? [...fresh, ...s.bids].slice(0, 120) : s.bids
         const nextOrders =
           res.order && !s.orders.some((o) => o.id === res.order!.id)
             ? [res.order, ...s.orders]
@@ -387,16 +430,29 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
           auctions: nextAuctions,
           bids: nextBids,
           orders: nextOrders,
-          outbidBanner: null,
+          outbidBanner: res.autoBid
+            ? {
+                auctionId,
+                newLeaderName: res.autoBid.userName,
+                newPrice: res.autoBid.amount,
+                isAutoBid: true,
+                ts: Date.now(),
+              }
+            : null,
         }
       })
 
-      if (res.bid?.triggeredExtend) {
+      if (res.bid?.triggeredExtend || res.autoBid?.triggeredExtend) {
         set({ extendFlashTs: Date.now() })
       }
       if (res.order && res.order.winnerUserId === session.currentUser.id) {
         set({ winOrderModal: res.order })
         get().showToast('success', '封顶直拍成功！已为您锁定订单')
+      } else if (res.autoBid) {
+        get().showToast(
+          'warning',
+          `已出价 ¥${amount.toLocaleString('zh-CN')}，对方天灯自动加价至 ¥${res.autoBid.amount.toLocaleString('zh-CN')} 领先`,
+        )
       } else {
         get().showToast('success', `出价成功！当前领先 ¥${amount.toLocaleString('zh-CN')}`)
       }
@@ -407,6 +463,116 @@ export const useAuctionStore = create<AuctionStoreState>((set, get) => ({
       return false
     }
   },
+
+  fetchMyProxyBid: async (auctionId) => {
+    const user = useSessionStore.getState().currentUser
+    if (!user || user.role !== 'BUYER') {
+      set((s) => ({ myProxyBids: { ...s.myProxyBids, [auctionId]: null } }))
+      return
+    }
+    try {
+      const item = await auctionApi.getMyProxyBid(auctionId)
+      set((s) => ({ myProxyBids: { ...s.myProxyBids, [auctionId]: item } }))
+    } catch {
+      // ignore when unauthenticated
+    }
+  },
+
+  setProxyBid: async (auctionId, maxPrice) => {
+    const session = useSessionStore.getState()
+    if (!session.currentUser) {
+      session.openAuthModal({ hint: '请先登录买家账号后开启点天灯', preferRole: 'BUYER' })
+      return false
+    }
+    if (session.currentUser.role === 'MERCHANT') {
+      get().showToast('warning', '商家主播账号不能参与点天灯，请切换买家账号')
+      session.openAuthModal({ hint: '请选择任意买家账号参与抢拍', preferRole: 'BUYER' })
+      return false
+    }
+
+    try {
+      const res = await auctionApi.setProxyBid(auctionId, Math.floor(maxPrice), makeId('pxy'))
+      if (!res.ok) {
+        get().showToast('warning', res.reason ?? '设置点天灯失败')
+        return false
+      }
+
+      set((s) => {
+        const nextAuctions = res.auction
+          ? s.auctions.map((a) => (a.id === res.auction!.id ? res.auction! : a))
+          : s.auctions
+        const emitted = [...(res.bids ?? [])].reverse()
+        const existingIds = new Set(s.bids.map((b) => b.id))
+        const fresh = emitted.filter((b) => !existingIds.has(b.id))
+        const nextBids = fresh.length > 0 ? [...fresh, ...s.bids].slice(0, 120) : s.bids
+        const nextOrders =
+          res.order && !s.orders.some((o) => o.id === res.order!.id)
+            ? [res.order, ...s.orders]
+            : s.orders
+        const nextProxyMap = {
+          ...s.myProxyBids,
+          [auctionId]: res.proxyBid ?? null,
+        }
+        const lost = res.proxyBid?.status === 'EXHAUSTED'
+        return {
+          auctions: nextAuctions,
+          bids: nextBids,
+          orders: nextOrders,
+          myProxyBids: nextProxyMap,
+          skyLampExhaustedBanner: lost && res.auction
+            ? { auctionId, currentPrice: res.auction.currentPrice, ts: Date.now() }
+            : null,
+          outbidBanner: lost ? s.outbidBanner : null,
+        }
+      })
+
+      if ((res.bids ?? []).some((b) => b.triggeredExtend)) {
+        set({ extendFlashTs: Date.now() })
+      }
+      if (res.order && res.order.winnerUserId === session.currentUser.id) {
+        set({ winOrderModal: res.order })
+        get().showToast('success', '天灯自动出价已达封顶，成功锁定订单！')
+      } else if (res.proxyBid?.status === 'EXHAUSTED') {
+        get().showToast('warning', res.reason ?? '对方天灯上限更高，当前未领先')
+      } else {
+        get().showToast('success', `点天灯已开启 · 最高上限 ¥${Math.floor(maxPrice).toLocaleString('zh-CN')}`)
+      }
+      void get().refreshFeed()
+      return true
+    } catch (err) {
+      handleApiErr(err, get().showToast, '设置点天灯失败', 'BUYER')
+      return false
+    }
+  },
+
+  cancelProxyBid: async (auctionId) => {
+    try {
+      const res = await auctionApi.cancelProxyBid(auctionId)
+      if (!res.ok) {
+        get().showToast('warning', res.reason ?? '取消失败')
+        return false
+      }
+      set((s) => ({
+        auctions: res.auction
+          ? s.auctions.map((a) => (a.id === res.auction!.id ? res.auction! : a))
+          : s.auctions,
+        myProxyBids: {
+          ...s.myProxyBids,
+          [auctionId]: s.myProxyBids[auctionId]
+            ? { ...s.myProxyBids[auctionId]!, status: 'CANCELLED' }
+            : null,
+        },
+      }))
+      get().showToast('info', '已取消点天灯自动跟拍（已出价记录不受影响）')
+      return true
+    } catch (err) {
+      handleApiErr(err, get().showToast, '取消点天灯失败', 'BUYER')
+      return false
+    }
+  },
+
+  clearMyProxyBids: () => set({ myProxyBids: {}, skyLampExhaustedBanner: null }),
+  dismissSkyLampExhausted: () => set({ skyLampExhaustedBanner: null }),
 
   forceEndAuction: async (auctionId) => {
     try {

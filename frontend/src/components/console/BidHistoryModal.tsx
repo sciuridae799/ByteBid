@@ -1,4 +1,4 @@
-import { X, AlertOctagon, Sparkles, Zap } from 'lucide-react'
+import { X, AlertOctagon, Sparkles, Flame, Zap } from 'lucide-react'
 import type { AuctionSession, BidRecord, OrderItem, Product } from '@/types/auction'
 import { AuctionStatusBadge, OrderStatusBadge } from '@/components/common/StatusBadge'
 import { formatDateTime, formatYuan, maskUserName } from '@/utils/format'
@@ -110,17 +110,24 @@ export function BidHistoryModal({
                         {formatYuan(b.amount)}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        {b.isBuyout ? (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-                            <Zap className="h-3 w-3" />封顶成交
-                          </span>
-                        ) : b.triggeredExtend ? (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">
-                            <Sparkles className="h-3 w-3" />触发延时
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">正常加价</span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {b.isAutoBid && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                              <Flame className="h-3 w-3" />天灯自动
+                            </span>
+                          )}
+                          {b.isBuyout ? (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                              <Zap className="h-3 w-3" />封顶成交
+                            </span>
+                          ) : b.triggeredExtend ? (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">
+                              <Sparkles className="h-3 w-3" />触发延时
+                            </span>
+                          ) : !b.isAutoBid ? (
+                            <span className="text-slate-400">正常加价</span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-500">
                         {formatDateTime(b.createdAt)}
